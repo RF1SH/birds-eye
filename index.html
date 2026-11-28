@@ -778,12 +778,17 @@ html #card.ghost ~ #place { visibility: visible; }
    sheet takes one of two forms (data-sec on #faq, set by faqLay). split: the sections and their questions at the left, the open answer at the right under its question;
    the sheet's height is the list's and never changes, no row of the list moves, one answer is always shown. heads, in a window too narrow for both: the sections one
    under another, every question a closed row (their pick "All closed", 2026-11-25), an answer opens under its row. A section's name stands in How to play's lettering
-   for a game's name, a question in the clue's lettering. */
+   for a game's name, a question in the clue's face. A NAME READS AS A HEADING, A QUESTION AS A ROW UNDER IT (the player, 2026-11-28, THE WHOLE LIST 127: "it's just all
+   one color when there's actually headings and questions, and I don't think it's that clear besides the small variation in font size"; their pick by button from
+   picture FAQ-redesign-question: "C: lighter weight"): a question at the streak's weight (500), gray and indented 14 px under its section's name, the open one and the
+   one under the pointer in ink; no word alone on a question's last line. Until then the names 24 px and the questions 18 px, both bold, in one ink. */
 #faq > .part { margin: 0; font: 700 24px/1 var(--display); }
 #faq[data-sec="heads"] > .part { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--paper-shade); margin-bottom: 4px; }
 #faq[data-sec="heads"] section { margin-top: 0; padding-top: 0; border-top: 0; }
-#faq[data-sec="heads"] h3, #faq[data-sec="split"] h3 { font: 700 18px/1.15 var(--display); }
-#faq[data-sec="heads"] h3 button { padding: 5px 0; }
+#faq[data-sec="heads"] h3, #faq[data-sec="split"] h3 { font: 500 18px/1.15 var(--display); }
+#faq[data-sec] h3 button { color: var(--ink-soft); text-wrap: balance; }
+#faq[data-sec] h3 button[aria-expanded="true"], #faq[data-sec] h3 button:hover { color: var(--ink); }
+#faq[data-sec="heads"] h3 button { padding: 5px 0 5px 14px; }
 #faq[data-sec="heads"] .ans { padding: 8px 0 12px; }
 #faq[data-sec="split"] { width: min(1036px, 100%); display: grid; grid-template-columns: 330px 600px; column-gap: 40px; align-items: start; }
 #faq[data-sec="split"] .top { grid-column: 1 / -1; grid-row: 1; padding-bottom: 12px; border-bottom: 1px solid var(--paper-shade); }
@@ -791,16 +796,22 @@ html #card.ghost ~ #place { visibility: visible; }
 #faq[data-sec="split"] > .part { grid-column: 1; margin: 18px 0 6px; }
 #faq[data-sec="split"] .top + .part { margin-top: 16px; }
 #faq[data-sec="split"] h3 { grid-column: 1; }
-#faq[data-sec="split"] h3 button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px; border-radius: 3px; }
+#faq[data-sec="split"] h3 button { display: block; width: calc(100% + 2px); margin: 0 -8px 0 6px; padding: 5px 8px; border-radius: 3px; }          /* the words 14 px in from the section's name, the shade 8 px round them */
 #faq[data-sec="split"] h3 button i { display: none; }
 #faq[data-sec="split"] h3 button[aria-expanded="true"], #faq[data-sec="split"] h3 button:hover { background: var(--paper-shade); }
 @media (max-height: 650px) { #faq[data-sec] h3 button { padding-top: 3px; padding-bottom: 3px; } }          /* a short window: the list's rows stand closer, as How to play's rows do there (12 px apart, 7 under 650 px of height): 6 px between two rows' words where 10 stand elsewhere, so the whole sheet is one screen at 1366 x 650 (THE WHOLE LIST 118 (a), the player's pick of 2026-11-28 from a picture: "Rows closer"); whole pixels keep the words as balanced in a row's shade as at 5 */
+@media (min-width: 1668px) and (min-height: 1043px) { #faq[data-sec="split"] h3 button { padding-top: 4px; padding-bottom: 6px; } }          /* a big screen, the sheet at 1.45 times its size or more (view.ui): there the clue's face stands 1 px low in its row (1.5 px of the screen at 1913 x 1073, measured by its ink, audit/fz7.py; balanced from 1280 to 1600 px wide), so its words stand 1 px higher */
 #faq[data-sec="split"] .ans { grid-column: 2; grid-row: 2 / -1; align-self: stretch; margin: 0 0 -22px -20px; padding: 16px 0 22px 20px; border-left: 1px solid var(--paper-shade); }          /* the line between the list and the answer runs from the line under the title to the sheet's foot */
 #faq[data-sec="split"] .ans::before { content: attr(data-q); display: block; margin-bottom: 14px; font: 700 24px/1.05 var(--display); }
 #faq td.who { width: 1px; padding-right: 16px; white-space: nowrap; }
 #faq td.who .fl { flex: none; display: flex; width: 40px; }          /* a flag's column, as wide as the widest ordinary flag at this height (the list beside the globe: 60 px for 30): every name starts at one spot */
 #faq td.res { width: 1px; padding-left: 16px; text-align: right; white-space: nowrap; }
 #faq table.calls tr:last-child td { padding-bottom: 0; }          /* sentences follow this table: no more white under its last row than under any other part */
+/* Trivia's "How did you decide this?": a country's stars as How to play draws them, beside the player's three words (faqLevels). The drawing stands out of the line so the
+   words' first line is the row's: the row's name stands level with "well known"; a star row's middle on its word line's middle (audit/fz7.py, fz8.py). */
+#faq .lv { position: relative; padding-left: 68px; margin-bottom: 8px; }
+#faq .lv svg { position: absolute; left: 0; top: -1px; display: block; }
+#faq .lv p { margin: 0; line-height: 16.8px; }
 
 /* ---------- Trivia: the bar of a question (PLAN, THE TRIVIA RETHINK, step 9, piece 2). The rules of the trial page the player flew
    (audit/tt/trivia-faqsec.html), in the order they were written there: the later ones stand on the earlier. ---------- */
@@ -7810,7 +7821,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // ---------- the FAQ ----------
   // A sheet over the game's page at the address #faq (and #faq-x for one answer), opened by the word "FAQ" in the title
   // card's row; Back, Esc and the browser's own Back close it. The questions stand in sections (FAQ_PARTS: How to play's
-  // own names, then "General"), side by side with the open answer where the window has the room for both, else one under
+  // own names with "mode", each ending with its own "How did you decide this?"), side by side with the open answer where the window has the room for both, else one under
   // another (faqLay). One answer on the screen at a time (the player's pick by button, 2026-11-18, "One at a time"): a
   // click on a question shows its answer in place of the one that was shown. Side by side one answer is always shown, the
   // first as the sheet opens; one under another every question opens closed, and a click on the open one closes it.
@@ -7862,6 +7873,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const faqKey = (rows) => '<div class="key">' + rows.map(([cls, t]) => '<span><svg class="g" width="30" height="8" viewBox="0 0 30 8" aria-hidden="true"><path d="M1 4 H29" class="' + cls + '"/></svg>' + esc(t) + '</span>').join('') + '</div>';
   const faqCap = (bold, rest) => '<div class="cap">' + esc(bold) + (rest ? ' <small>(' + esc(rest) + ')</small>' : '') + '</div>';
   const quarters = (most) => [0, 1, 2, 3, 4].map((k) => most * k / 4);
+  // "How did you decide this?": a row a rule, each with how it was decided and where the information came from; under the rows the credits the data's licenses ask
+  // for, where a player can see them (LICENSE has each in full)
+  const faqDecided = (rows) => '<table class="dec">' + rows.map(([what, how]) => '<tr><td class="what">' + what + '</td><td>' + how + '</td></tr>').join('') + '</table>' +
+    '<p class="credits">Map outlines: Natural Earth. Flags: flagcdn.com. City populations: United Nations, World Urbanization Prospects: The 2025 Revision (CC BY 3.0 IGO). ' +
+    'Country populations: World Bank (CC BY 4.0). slepemapy.cz data sets: Papoušek, Pelánek and Stanislav, Masaryk University (ODbL 1.0).</p>';
+  // a country's stars: How to play's own drawing (one, two and three stars a row) and the player's three words beside it, both taken from that sheet
+  const faqLevels = () => { const ill = $('how').querySelector('.ill.levels'); return '<div class="lv">' + ill.innerHTML + '<p>' + ill.nextElementSibling.innerHTML + '</p></div>'; };
   // answer 3's other landings, each wrong: two in the answer's country, one elsewhere in its region, one at sea
   const FAQ_ELSE = [['Hamburg', 9.99, 53.55, 9, -6], ['Munich', 11.58, 48.14, 9, -6], ['Paris', 2.35, 48.86, 6, -6], ['North Sea', 4.0, 55.5, -9, 17, 'end']];
   // Answer 8: three Ranked flights over the same fifty legs, by Ranked's own rules. The legs are those of one Ranked game, in
@@ -7961,6 +7979,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         // The player's own three lines, 2026-11-18. "minimum" holds: rankedBack gives back what the flight spent, up to the least it needed and ENERGY_BACK more (a hand that lets go a seventh of a second late)
         '<p>A correct landing replenishes the minimum energy that flight needed.<br>An incorrect landing does not replenish any energy you used that round.<br>The game ends when your energy runs out.</p>';
     }],
+    // Where the rules' numbers come from (the player, 2026-11-13: "How did you decide this?"; last in its section by their pick), one answer for each mode, each with
+    // its own rows (the player, 2026-11-28, THE WHOLE LIST 127: "I would just have, how did you decide this, under both trivia and under day trip and ranked, and separate
+    // how you decided both"; "I do like how you just like say where you got the information from. But yeah, be general about other things that people would be wondering
+    // too"; their pick by button from picture FAQ-redesign-question: "Yes, as drawn"). Until then one answer of six rows under "General".
+    ['decided', 'How did you decide this?', () => faqDecided([
+      ['How difficult a location is', 'How often real players name or find that location: slepemapy.cz, JetPunk, MapTap\'s Atlas, cityquiz.io, Wikipedia page views'],
+      ['A Day Trip\'s 5 locations', 'The same 5 for every player, chosen so that every day is about equally difficult'],          // tools/build_days.py: a day's five shares add up to TOTAL
+      ['The timer\'s halfway mark', 'The time that the fastest 5% of real players needed: 54,775 timed answers on slepemapy.cz'],
+      ['Points by distance', 'MapTap\'s formula, sized for a map that shows borders'],
+      ['The energy a flight needs', 'The least energy that carries the bird to the next location, flown by the game\'s own rules'],          // cheapFor: the carry table, flown by the bird's own rules
+    ])],
     // TRIVIA'S THREE ANSWERS (the player's pick by button, 2026-11-26: "Yes, as drawn"). One example runs through them: TQ_FAQ. Under its section's name a question does
     // not name its game. What a found country gives: the bar's own flag spot (its stars over its flag, its name) over its points, the three as a sum.
     ['tscore', 'How does scoring work?', () => {
@@ -7982,22 +8011,20 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       return '<table class="calls">' + row(TQ_FAQ.note, q.notes[TQ_FAQ.note], 'Correct') + row(TQ_FAQ.out, q.out[TQ_FAQ.out], 'Not counted') + '</table>' +
         '<p>Landing in a country that is not counted does not subtract ' + TQ_COST + ' sec.</p><p class="near">An asterisk (*) marks a country that is a close call for the question.</p>';
     }],
-    // Where the rules' numbers come from (the player, 2026-11-13: "How did you decide this?"; last on the sheet by their pick), and
-    // under it the credits the data's licenses ask for, where a player can see them (LICENSE has each in full)
-    ['decided', 'How did you decide this?', () => '<table>' + [
-      ['How difficult a location is', 'How often real players name it or find it: slepemapy.cz, JetPunk, MapTap\'s Atlas, cityquiz.io, Wikipedia page views'],
-      ['The timer\'s halfway mark', '54,775 timed answers on slepemapy.cz'],
-      ['Points by distance', 'MapTap\'s formula, sized for a map that shows borders'],
-      ['The energy a flight needs', 'Flown by the game\'s own rules'],
-      ['A country\'s stars in Trivia', 'An estimate from how often real players name or find that country: Sporcle, JetPunk, slepemapy.cz'],
-      ['The correct countries in Trivia', 'At least 2 published sources for each country'],          // tools/build_trivia.py holds every question to this line
-    ].map(([what, from]) => '<tr><td class="what">' + what + '</td><td>' + from + '</td></tr>').join('') + '</table>' +
-      '<p class="credits">Map outlines: Natural Earth. Flags: flagcdn.com. City populations: United Nations, World Urbanization Prospects: The 2025 Revision (CC BY 3.0 IGO). ' +
-      'Country populations: World Bank (CC BY 4.0). slepemapy.cz data sets: Papoušek, Pelánek and Stanislav, Masaryk University (ODbL 1.0).</p>'],
+    // Trivia's own: a country's stars, by How to play's drawing and the player's three words (their pick of 2026-11-25, "B: my three words"; the cut is
+    // tools/build_trivia.py's star_cut, their pick "Three steps"; the estimate is the reading's REAL or ESTIMATE), the correct countries (tools/build_trivia.py refuses
+    // a correct country with fewer than 2 sources), how difficult a question is (its find_three: of 100 plays, how many find its third best-found country).
+    ['tdecided', 'How did you decide this?', () => faqDecided([
+      ['A country\'s stars', faqLevels() + 'Compared with the other correct countries of the same question: an estimate from how often real players name or find that country (Sporcle, JetPunk, slepemapy.cz, MapTap\'s Atlas)'],
+      ['The correct countries', 'At least 2 published sources for each country'],
+      ['How difficult a question is', 'An estimate of how many real players can find 3 of that question\'s countries on a map'],
+    ])],
   ];
   let faqOn = false, faqBuilt = false, faqPushed = false;
-  // The sections: How to play's own names and order, then "General" (the player's pick by button, 2026-11-26: "Combined, as drawn")
-  const FAQ_PARTS = [['Day Trip and Ranked', ['scoring', 'x', 'close', 'fast', 'energy', 'worth', 'harder', 'ends']], ['Trivia', ['tscore', 'tworth', 'tcalls']], ['General', ['decided']]];
+  // The sections: How to play's own names and order (the player's pick by button, 2026-11-26: "Combined, as drawn"), each named with "mode" and each ending with its own
+  // "How did you decide this?" (the player, 2026-11-28: "it should say day tripped and ranked modes ... Also, it should say trivia mode. And there's only one question
+  // under general ... I would just have, how did you decide this, under both"). Until then a third section, "General", of that one question.
+  const FAQ_PARTS = [['Day Trip and Ranked modes', ['scoring', 'x', 'close', 'fast', 'energy', 'worth', 'harder', 'ends', 'decided']], ['Trivia mode', ['tscore', 'tworth', 'tcalls', 'tdecided']]];
   const FAQ_SPLIT = 1036;          // the sheet's own px side by side: 30 + 330 + 40 + 600 + 30 and its two borders
   function faqLay() {          // side by side where the window has the room for the list and the answer, else the sections one under another
     const sheet = $('faq'), ui = +getComputedStyle(sheet).zoom || 1, split = ($('faq-page').clientWidth - 32) / ui >= FAQ_SPLIT;
