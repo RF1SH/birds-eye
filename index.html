@@ -2255,6 +2255,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       osc.stop(t + secs + 0.03);
     } catch (e) { /* no audio, no problem */ }
   }
+  // The browser takes about 0.15 sec to start its sound (a Chrome with a screen, 2026-11-28: 136 to 152 ms), and that fell in a frame of the flight: Trivia's
+  // take-off, Study's first postcard while the view came down, Day Trip's first clue. So it is started at the page's first press, a click or a key, before a
+  // game needs it (THE WHOLE LIST 119 (b)); only with the press's own activation, since a sound started without one stays silent. Nothing heard changes.
+  const soundUp = () => {
+    if (audio || !save.sound || (navigator.userActivation && !navigator.userActivation.isActive)) return;
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio, no problem */ }
+  };
+  window.addEventListener('pointerdown', soundUp, true); window.addEventListener('keydown', soundUp, true);
   const sfx = {
     call: () => tone(1150, 0.05, 'sine', 0.04),
     flap: () => tone(210, 0.07, 'triangle', 0.028, 0, 120),
