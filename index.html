@@ -8459,7 +8459,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A player who is looking around already (scrolled out with the question open, the bird down): the view's middle glides to the room beside the list from
   // where it stands, and the view goes to the question's countries as at every close (tqLift).
-  const tqAnchor = () => { if (looking()) { placeCamera(); gaze.cx0 = cam.cx; gaze.cy0 = cam.cy; gaze.tc = S.t; } };
+  const tqAnchor = () => { if (looking()) { placeCamera(); gaze.cx0 = cam.cx; gaze.cy0 = cam.cy; gaze.tc = S.paused ? S.t - 1 : S.t; } };          // paused, the game's clock stands: no glide, the middle at the new room's at once, as the globe's size is (a second window change while paused left it at the first one's until Carry on: THE WHOLE LIST 123)
   // The view sets out from where the look-around stands to the closed question's own (tqFit), in the time a landing's view takes to rest.
   function tqGo() {
     const F = TQ.page.fit, ll = lonLat(F.c);
