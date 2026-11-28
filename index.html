@@ -7654,6 +7654,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   idkBtn.addEventListener('click', () => { idk(); idkBtn.blur(); stage.focus({ preventScroll: true }); });
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target instanceof HTMLButtonElement) { e.preventDefault(); return; }          // a key still held presses no button: the press that put the focus on a button (a card coming up, Home, Skip, the FAQ or How to play opening and closing, Flight stats) went on repeating and pressed it by itself (THE WHOLE LIST 119 (c)); Trivia's day's card had this rule first
     if (faqOn) { if (e.key === 'Escape') { faqClose(); e.preventDefault(); } return; }          // the FAQ is over the game: Esc is its Back, and no key reaches the game under it
     if (howOn) { if (e.key === 'Escape') { howTo(false); e.preventDefault(); } return; }          // How to play is over the game too
     release();                // a key means you are back
