@@ -8735,12 +8735,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The card is made smaller where its tallest form (whichever question is open) does not fit the window, and stands in the room's middle at that tallest
   // height: its top stays where it is whichever question is open.
   function tqDayFit() {
-    const day = $('daycard'), keep = TQ.rowQ, rows = () => day.querySelectorAll('tr[data-i]');
-    day.style.marginBottom = ''; day.style.zoom = ''; measure();
+    const day = $('daycard'), keep = TQ.rowQ, rows = () => day.querySelectorAll('tr[data-i]'), own = day.style;
+    const put = (fit) => {          // at its own size the card keeps its borders whole screen pixels, as the home card does (homeFit's two lines; THE WHOLE LIST 119 (d)): left to the browser, 2 px at 0.93 was drawn as 1
+      if (fit >= 1) { own.zoom = ''; own.removeProperty('--b2z'); own.removeProperty('--b1z'); return; }
+      const z = view.ui * fit, b2 = Math.max(1, Math.round(2 * z)), b1 = Math.max(1, b2 - 1);          // z: its scale on the screen, the page's (#bottom's zoom) times its own
+      own.zoom = fit.toFixed(4); own.setProperty('--b2z', ((b2 + 0.02) / z).toFixed(4) + 'px'); own.setProperty('--b1z', ((b1 + 0.02) / z).toFixed(4) + 'px');
+    };
+    own.marginBottom = ''; put(1); measure();
     const room = view.h / view.ui - 2 * 14;
     let zoom = 1;
     for (let pass = 0; pass < 6; pass++) {
-      day.style.zoom = zoom < 1 ? zoom.toFixed(4) : ''; measure(); tqCardSpots();
+      put(zoom); measure(); tqCardSpots();
       TQ.dayTall = 0;
       for (let i = 0; i < TQ.rows.length; i++) { for (const tr of rows()) tr.classList.toggle('on', +tr.dataset.i === i); TQ.dayTall = Math.max(TQ.dayTall, day.offsetHeight); }
       if (TQ.dayTall * zoom <= room + 0.5) break;
@@ -8786,7 +8791,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function tqDayOff() {
     if (!TQ.dayOn) return;
     TQ.dayOn = false; TQ.rowQ = -1; view.tqRight = 0; document.body.classList.remove('tq-day');
-    const day = $('daycard'); day.hidden = true; day.style.marginBottom = ''; day.style.zoom = ''; day.replaceChildren();
+    const day = $('daycard'); day.hidden = true; day.style.marginBottom = ''; day.style.zoom = ''; day.style.removeProperty('--b2z'); day.style.removeProperty('--b1z'); day.replaceChildren();          // the card is Day Trip's and Ranked's too: nothing of Trivia's size stays on it
   }
   // Today's finished day again, from the home card, as it was flown (as Day Trip's seeTrip): the day's card with its last question open and the globe on that
   // question's countries at once, the bird where it stood when the day ended (kept with the day). The questions are the ones flown, by their names in the
