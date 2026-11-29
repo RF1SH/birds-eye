@@ -6560,9 +6560,15 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // Low enough for a dot to mean something.
   // countries too small to see are dots, once you are low enough for a dot to mean something
   const dotsShow = () => clamp((cam.pxRad / R_KM - 0.1) / 0.12, 0, 1);
+  // A dot wears the ink ring where the game marks the country itself: the dot under the bird or the mouse, and a country found on a closed Trivia
+  // question's globe, as a found country with an outline wears the bold border (THE WHOLE LIST 114 (a); the player's pick of 2026-11-28, from a picture of
+  // four dots today above it: "Ink ring on found dots"). Every other dot wears the paper ring. dotsInked: the dots drawn in ink in the last frame (tests).
+  let dotsInked = [];
   function drawDots() {
+    dotsInked = [];
     const show = dotsShow();
     if (show <= 0) return;
+    const A = TQ.page, found = A && A.foundDots && looking() && S.mode === 'fly' ? A.foundDots : [];
     for (const c of TINY) {
       const s = project(c.u);
       if (!s || s[0] < -10 || s[0] > view.w + 10 || s[1] < -10 || s[1] > view.h + 10) continue;
@@ -6572,7 +6578,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // (a trivia country's own color, a tiny country's dot too: tqFlash)
       ctx.fillStyle = pulse && pulse.tq && pulse.col ? '#' + rgb(FILL[c.col]).map((v, i) => Math.round(255 * (v + (rgb(pulse.col)[i] - v) * pulse.k)).toString(16).padStart(2, '0')).join('') : pulse && Math.cos((pulse.t / pulse.secs) * pulse.pulses * 2 * Math.PI) > 0 ? PAPER : FILL[c.col];
       ctx.fill();
-      ctx.strokeStyle = on ? INK : PAPER; ctx.lineWidth = (on ? 2 : 1.5) * view.mk; ctx.stroke();
+      const ink = on || found.includes(c); if (ink) dotsInked.push(c.id);
+      ctx.strokeStyle = ink ? INK : PAPER; ctx.lineWidth = (ink ? 2 : 1.5) * view.mk; ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
@@ -8620,6 +8627,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     A.pts = [].concat(...answers.map((c) => (c.fine && !c.tiny && c.km < 1e6 ? thin(partPoints(c, 0), 40) : [c.u])));
     tqFit(A); A.laid = tqLaid();
     A.foundLines = A.found.map(tqC).filter((c) => c.fine && !c.tiny).map((c) => ({ lined: c, shownA: 1 }));          // a found country: the game's bold border (the country you landed in)
+    A.foundDots = A.found.map(tqC).filter((c) => c.tiny);          // a found country drawn as a dot: the ink ring (drawDots)
     return A;
   }
   function tqFit(A) {
@@ -9039,7 +9047,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   window.birdsEye = { trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
     idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
-    outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
+    outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
   if (gl) {
