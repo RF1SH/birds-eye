@@ -4734,7 +4734,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // A click on open water (A.high): the view keeps the height it had, the bird in the middle of the room beside the
     // card, so the water's coasts stay in sight (as first built the view went down to the ground: a window of plain blue).
     A.fit = fitFor(A, card) || (A.high ? { c: unit(bird.lon, bird.lat), H: A.high, rx: ((card && view.w > 900 ? card.x1 : 0) + view.w) / 2, ry: (card && view.w <= 900 ? card.y0 : view.h - view.deck) / 2, whole: true } : null);
-    if (A.fit) aim(A.fit.c, A.fit.H, A.fit.rx, A.fit.ry); else cam.cx += view.slide - slid;
+    // A landing on the ocean has no rest of its own (fitFor: no shape to fit): the view comes to rest over the bird at the
+    // ground's own height, in the middle of the room as in a flight (placeCamera). The names are laid for that view, as for
+    // every other rest, not for the view as it stands at the landing: after a quick hop off a country's coast the view is
+    // still on its way down from that country's rest (it keeps its height while Space is held), and names laid for it were
+    // drawn 1.3 times their size at the rest, off the window ("South Atlantic Ocean" and "BRAZIL" by Brazil's coast; until
+    // 2026-11-28 only the slide was put at its end here). THE WHOLE LIST 131.
+    if (A.fit) aim(A.fit.c, A.fit.H, A.fit.rx, A.fit.ry); else aim(unit(bird.lon, bird.lat), heightFor(0), view.w / 2 + view.slide, view.gy);
     A.L = layoutAround(A, card);
     if (A.T === undefined) A.T = A.fit ? restSecs(A.fit) : REVEAL;
     Object.assign(cam, saved);
