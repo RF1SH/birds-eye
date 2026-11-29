@@ -2143,7 +2143,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // city is still to be found inside its country. (The player, 2026-11-19, of Singapore's capital asked by Singapore's
   // flag in that day's Day Trip: "I think you can tell why that shouldn't be there"; their picks by button: "As in the
   // table", and of Andorra la Vella "Out too". Until then one day in five of a Day Trip asked such a capital, and Ranked
-  // could.) Study still has a postcard for every capital.
+  // could.) Study has a postcard for every capital whose name is not its country's (`ask`, tools/build_globe.py).
   // By its country's flag, never the capital of a country with more than one capital (otherCaps in data/corrections.json:
   // South Africa, Bolivia, Benin, Burundi, Eswatini, Ivory Coast, Sri Lanka): the flag has two or three correct answers.
   // (The player, 2026-11-20: "for countries with multiple capitals, you can't ask the capital based on a flag ... You can
@@ -2758,7 +2758,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // Ranked and in Day Trip's round 5). Seterra's map quizzes do the same: one capital a country, Cape Town among the cities.
   const capCity = (c, name) => capsOf(c).some((q) => q[0] === name);
   function capList(c) {
-    const L = capsOf(c).map((q) => ({ name: q[0], p: unit(q[1], q[2]) }));
+    const L = capsOf(c).map((q) => ({ name: q[0], p: unit(q[1], q[2]), bare: q[0] === c.name }));          // bare: a capital named as its country is (Luxembourg, Djibouti) stands as its symbol alone, the country's own name already says it (THE WHOLE LIST 57)
     for (const A of L) A.near = L.filter((B) => B !== A).sort((a, b) => dot(b.p, A.p) - dot(a.p, A.p))[0] || null;
     return L;
   }
@@ -2949,7 +2949,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     try {
       caps.forEach((A, i) => {
         const q = at[i];
-        if (!q) return;
+        if (!q || A.bare) return;          // a symbol alone (capList's bare): no name to keep room for
         const side = capSide(A), box = plateBox(null, A.name, 'cap', null), below = side === null ? me[1] < q[1] : side, off = (CAP_RIM + CAP_GAP) * view.mk + 1.75 * nameUp();
         if (below) box.down = Math.max(box.down, box.px * 0.8); else box.up = Math.max(box.up, box.px * 0.8);
         const y0 = below ? q[1] + off + box.over : q[1] - off - box.under, x0 = q[0] + clamp(clamp(q[0], 4 + box.half, view.w - box.half - 4) - q[0], -box.half, box.half);
@@ -4290,8 +4290,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // every capital of the country on its own row, the symbol and the name; in a country with more than one, what each
       // is for after its name (capFor: "Pretoria (government)"; the player's picks of 2026-11-20 from a picture, PLAN 86:
       // "Build it", "With what it is for")
-      const caps = capsOf(c);
-      if (caps.length) html += '<div class="caps">' + caps.map((q, i) => '<div class="capline">' + PIN + '<span>' + esc(q[0]) + (c.capFor ? ' <i>(' + esc(c.capFor[i]) + ')</i>' : '') + '</span></div>').join('') + '</div>';
+      const caps = capsOf(c).map((q, i) => [q[0], c.capFor ? c.capFor[i] : null]).filter((q) => q[0] !== c.name);          // a capital named as its country is (Singapore, Luxembourg) is not named again under the heading, as on the plate (THE WHOLE LIST 57)
+      if (caps.length) html += '<div class="caps">' + caps.map((q) => '<div class="capline">' + PIN + '<span>' + esc(q[0]) + (q[1] != null ? ' <i>(' + esc(q[1]) + ')</i>' : '') + '</span></div>').join('') + '</div>';
     } else html += '<h2 class="' + (here.sea ? 'sea' : '') + '">' + esc(water ? water.name : here.name) + '</h2>' + (here.note ? '<div class="capline">' + esc(here.note) + '</div>' : '');
     // ONE fact, the first of the place's list (the player's pick of 2026-11-15, PLAN 105; their test for it, PLAN 37b: would
     // a friend say "oh, that's interesting"? Until then every fact of the list, two or three)
@@ -6081,7 +6081,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!also) { S.capAlso = null; S.capMore = []; }
     (S.capMore || (S.capMore = [])).push(...L.slice(1));
     S.sawCap.add(c.id);          // its capital has been shown in this flight (addTicket)
-    for (const A of L) label(null, A.name, Object.assign(() => capSpot(A), { side: () => capSide(A) }), 'cap', GROUND, null, OVER);          // the name follows its symbol where two stand side by side (capSpot), on its own side of the pair (capSide)
+    for (const A of L) if (!A.bare) label(null, A.name, Object.assign(() => capSpot(A), { side: () => capSide(A) }), 'cap', GROUND, null, OVER);          // the name follows its symbol where two stand side by side (capSpot), on its own side of the pair (capSide)
   }
   function restOn(c, card) {          // card: the box of a landing's fact, when one stands (the country rests beside it)
     const fit = fitFor({ land: c, also: capsOf(c).map((q) => unit(q[1], q[2])), least: view.H0 }, card || null);
