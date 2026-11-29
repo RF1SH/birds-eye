@@ -9049,9 +9049,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   new ResizeObserver(() => { measure(); showSkip(); }).observe(stage);          // "Skip to the end" stays over the card
   recolour();
   showKnown();
-  // The map letters a sea's name in italic 600, a face nothing on the page asks for before a sea is named: the browser fetched it at the first sea name of
-  // a visit, which stood in a stand-in face until it came (138.5 px wide, then 120.5 at 1440 x 900; THE WHOLE LIST 47). Every face the map draws with is asked for at the start.
-  if (document.fonts) for (const f of ['italic 600 16px ' + DISPLAY, '500 16px ' + DISPLAY, '600 16px ' + DISPLAY, '700 16px ' + DISPLAY, '400 16px ' + TEXT]) document.fonts.load(f).catch(() => {});
+  // A face of the lettering is fetched at its first use, and what uses it stands in a stand-in face until it comes: the first sea name of a visit (italic 600,
+  // 138.5 px wide, then 120.5 at 1440 x 900; THE WHOLE LIST 47) and a line in the text's bold at a landing. Every face the page's link names is asked for at the start.
+  if (document.fonts) for (const f of ['italic 600 16px ' + DISPLAY, 'italic 800 16px ' + DISPLAY, '500 16px ' + DISPLAY, '600 16px ' + DISPLAY, '700 16px ' + DISPLAY, '400 16px ' + TEXT, '700 16px ' + TEXT]) document.fonts.load(f).catch(() => {});
   if (document.fonts) document.fonts.ready.then(measure);
   faqSync();          // the page opened at #faq: the sheet is up at once
   requestAnimationFrame(frame);
