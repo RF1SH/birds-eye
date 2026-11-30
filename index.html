@@ -2143,7 +2143,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // city is still to be found inside its country. (The player, 2026-11-19, of Singapore's capital asked by Singapore's
   // flag in that day's Day Trip: "I think you can tell why that shouldn't be there"; their picks by button: "As in the
   // table", and of Andorra la Vella "Out too". Until then one day in five of a Day Trip asked such a capital, and Ranked
-  // could.) Study has a postcard for every capital whose name is not its country's (`ask`, tools/build_globe.py).
+  // could.) Study's capital postcards keep the same rule by name: one for every capital with one answer (`ask`, tools/build_globe.py)
+  // that can be a clue (capClue in ITEMS), so none of those seven. (Andorra la Vella's was the one left in Study until 2026-11-29:
+  // landing on Andorra's dot delivered it just as it delivers Andorra's own. The player's pick by button: "Leave it out".)
   // By its country's flag, never the capital of a country with more than one capital (otherCaps in data/corrections.json:
   // South Africa, Bolivia, Benin, Burundi, Eswatini, Ivory Coast, Sri Lanka): the flag has two or three correct answers.
   // (The player, 2026-11-20: "for countries with multiple capitals, you can't ask the capital based on a flag ... You can
@@ -2157,7 +2159,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     c.order = i;
     c.where = { key: 'c:' + c.id, kind: 'c', c };
     ITEMS.push(c.where);
-    if (c.ask) ITEMS.push({ key: 'k:' + c.id, kind: 'k', c });
+    if (c.ask && capClue(c)) ITEMS.push({ key: 'k:' + c.id, kind: 'k', c });          // a capital postcard: one answer (`ask`) and a clue by its name, as every game asks a capital (capClue)
     if (flagClue(c)) ITEMS.push({ key: 'f:' + c.id, kind: 'f', c });     // no flag postcard while a flag is disputed, nor for a flag two countries fly
   });
   for (const w of WATERS) ITEMS.push({ key: 's:' + w.id, kind: 's', c: w });
