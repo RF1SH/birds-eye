@@ -2110,7 +2110,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // Trivia's days (tqKeep): a day's questions as far as they were begun
     if (got.trivia && typeof got.trivia === 'object') for (const k in got.trivia) { const v = got.trivia[k]; if (/^\d{4}-\d\d-\d\d$/.test(k) && v && Number.isFinite(v.score) && Array.isArray(v.qs) && v.qs.every((r) => r && typeof r.kind === 'string' && Array.isArray(r.found) && Array.isArray(r.wrong) && Number.isFinite(r.pts))) save.trivia[k] = v; }
     const fl = got.flight;
-    if (fl && fl.n >= 1 && Number.isFinite(fl.energy) && Array.isArray(fl.bird) && Array.isArray(fl.log) && Array.isArray(fl.was)) save.flight = fl;
+    if (fl && fl.n >= 1 && Number.isFinite(fl.energy) && Array.isArray(fl.bird) && Array.isArray(fl.log)) save.flight = fl;          // a kept Study flight (keepFlight). Until 2026-11-29 this asked for `was` too, which keepFlight stopped writing on 2026-11-13: no kept flight came back after a reload
     const st = got.study;
     if (st && Array.isArray(st.kinds)) { const k = KINDS.filter((x) => st.kinds.includes(x)); if (k.length) save.study.kinds = k; }
     const w = st && (Array.isArray(st.where) ? st.where : [st.where]).filter((x) => REGIONS.includes(x));
