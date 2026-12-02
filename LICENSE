@@ -18,6 +18,8 @@ Material from others is not covered by this notice. It stays under its own terms
   population.un.org/wup
 - Country populations: World Bank, Population, total (SP.POP.TOTL), 2024. Licensed under CC BY 4.0.
   data.worldbank.org/indicator/SP.POP.TOTL
+- Capitals' populations: The World Factbook, last edition, "Major urban areas - population". Public domain.
+  From the public copy github.com/factbook/factbook.json
 - How hard each country and capital is to find: derived from the slepemapy.cz Adaptive Geography Practice data
   sets (Papoušek, Pelánek and Stanislav, Masaryk University), which are made available under the Open Database
   License (ODbL) 1.0. The derived file data/slepemapy.json is offered under the same license.
