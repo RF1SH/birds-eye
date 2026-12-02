@@ -168,6 +168,9 @@ kbd.space { min-width: 88px; }
 #how[data-only="trip"] section[data-for]:not([data-for="trip"]), #how[data-only="study"] section[data-for]:not([data-for="study"]),
 #how[data-only="free"] section[data-for]:not([data-for="free"]), #how[data-only="free"] .no-free,
 #how[data-only="trivia"] section[data-for]:not([data-for="trivia"]), #how[data-only="trivia"] .no-free { display: none; }
+/* Study's fourth line says what "Countries mastered" on the home card means (the player's pick by button, 2026-12-02: "On How to play"). It is about the home
+   card's count, so the sheet opened in a flight leaves it out: with it, Study's sheet from a pause card (673 px tall) no longer fit a window under 700 px high. */
+#how[data-only] .at-home { display: none; }
 kbd {
   display: inline-block;
   min-width: 26px;
@@ -1091,6 +1094,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
           <p>Each delivery replenishes some energy.</p>
           <div class="ill"><svg width="48" height="44" viewBox="-17 -22 48 44" aria-hidden="true"><path d="M16,0 L-9,-8.5 L-4,0 L-9,8.5 Z" transform="scale(1.4)" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
           <p>Three incorrect landings in a row will reveal the destination.</p>
+          <div class="ill at-home"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><path d="M3.5 22.3 l3.9 4.3 l7.3 -8.8" fill="none" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.5 22 H35.5" stroke="var(--ink-soft)" stroke-width="1.4" stroke-dasharray="2 3" stroke-linecap="round"/><path d="M41.3 22.3 l3.9 4.3 l7.3 -8.8" fill="none" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <p class="at-home">A country found at the first try twice, about 2 weeks apart, is mastered.</p>
         </div>
       </section>
       <section data-for="free">
@@ -1297,6 +1302,28 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
     if (typeof placeSleepFact === 'function') placeSleepFact();
     steadyCard();
+    howFit();
+  }
+  // How to play's sheet is drawn smaller in a window too short for it, by the home card's rule (homeFit): whole in the window, 14 px inside it (its page's
+  // padding), its borders whole screen pixels. Until 2026-12-02 the sheet had no size of its own. Study's fourth line (what "Countries mastered" means, the
+  // player's pick by button of that day: "On How to play") made the sheet 20 to 60 px too tall for the three tightest windows tests/layout.py knows
+  // (1024 x 700, 1149 x 890, 900 x 890). Not under 561 px of width: the phone's form comes with the phone.
+  function howFit() {
+    const how = $('how'), own = how.style;
+    const put = (fit) => {
+      if (fit >= 1) { own.zoom = ''; own.removeProperty('--b2z'); own.removeProperty('--b1z'); return; }
+      const z = view.ui * fit, b2 = Math.max(1, Math.round(2 * z)), b1 = Math.max(1, b2 - 1);
+      own.zoom = z.toFixed(4); own.setProperty('--b2z', ((b2 + 0.02) / z).toFixed(4) + 'px'); own.setProperty('--b1z', ((b1 + 0.02) / z).toFixed(4) + 'px');
+    };
+    put(1);
+    if ($('how-page').hidden || stage.clientWidth <= 560) return;
+    const room = $('how-page').clientHeight - 2 * 14;
+    let fit = 1;
+    for (let pass = 0; pass < 7; pass++) {
+      const tall = how.getBoundingClientRect().height;
+      if (tall <= room + 0.25 && (fit >= 1 || tall >= room - 0.75 || pass >= 4)) break;
+      fit = Math.min(1, fit * room / tall); put(fit);
+    }
   }
   // The home card keeps its top still when Study's choices open: it grows at its foot, so nothing above the choices
   // moves under the mouse. It sits where the closed card is centered; in a window too short for the open card under
@@ -7939,6 +7966,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       $('how-tutor').hidden = S.mode === 'fly';
     }
     $('how-page').hidden = !on;
+    if (on) howFit();
     if (on) { $('how-page').scrollTop = 0; $('how-back').focus({ preventScroll: true }); }
     else (howFrom && howFrom.offsetParent ? howFrom : stage).focus({ preventScroll: true });
   }
