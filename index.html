@@ -903,6 +903,10 @@ html #card.ghost ~ #place { visibility: visible; }
 #tq-ans .r .mk svg { display: block; width: 13.5px; height: 13px; overflow: visible; }
 #tq-ans .note { width: 0; min-width: 100%; margin: 8px 0 0; font: 400 12px/1.35 var(--text); color: var(--ink-soft); text-wrap: pretty; }
 #tq-ans .why { width: 0; min-width: 100%; margin: 8px 0 0; font: 400 13px/1.2 var(--text); color: var(--ink); text-wrap: pretty; }
+/* a fun fact about the question's subject: a section of its own, last in the card, under its own heading in the card's heading lettering (the list's heading
+   names countries, and a list under a heading holds only what the heading names); the fact as wide as the rows make the card, never wider */
+#tq-ans h3.fh { margin: 14px 0 8px; }
+#tq-ans .fact { width: 0; min-width: 100%; margin: 0; font: 400 13px/1.35 var(--text); color: var(--ink); text-wrap: pretty; }
 /* Trivia, the day's card: Day Trip's end card with a row a question (tqDayDraw). A row: the question, three flag spots as the bar's (64 px, 10 px between two;
    an empty spot a box of a flag's size, 40 x 20), the points over the question's worth. Under the open row: the other correct countries by their stars at
    the left, the incorrect landings at the right, the notes under both. */
@@ -8658,6 +8662,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The card: every correct country the player did not find (the three found stand in the bar: a thing is named once), each as the game's own label: its
   // flag, its name, each capital with the capital's symbol, and its 1 to 3 stars; most stars first. Under the rows, the first time a question with countries
   // of different stars closes for a player, what a star means (their pick, 2026-11-25: "A: the sentence"); then the notes of the countries counted with a note.
+  // Last, where the question has one (q.fact), a fun fact about the question's subject under its own heading "Fun fact" (the player's pick by button, 2026-12-02:
+  // "In the list card", over the game's postcard under the list and over no fun fact). The fact never costs the globe a column of a long list: the fact is left
+  // out where a list of two or more columns would need one more with the fact than without, or where the card with the fact would be taller than its room (the
+  // rule of Study's postcard: left out where the globe has no room). A list of one column may take a second for the fact.
   const tqAns = $('tq-ans');
   const TQ_QUIET = 0.62;          // every country that is no answer: the paper's color at this strength
   function tqAnsOff() { tqAns.hidden = true; tqAns.classList.remove('under-pause'); tqAns.replaceChildren(); TQ.rowId = null; }          // under-pause: Home from the pause card takes the list down with the pause still on
@@ -8679,16 +8687,22 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     let wide = 0; for (const id of rest) { const c = tqC(id); wide = Math.max(wide, ctx.measureText(c.name + (q.notes[id] ? '*' : '')).width); ctx.font = '700 12px ' + DISPLAY; for (const x of capsOf(c)) if (x[0] !== c.name) wide = Math.max(wide, 16 + ctx.measureText(x[0]).width); ctx.font = '700 15px ' + DISPLAY; }
     ctx.restore(); wide = Math.min(170, Math.ceil(wide) + 3);          // 3 px to spare: the page's letters come out a little wider than the canvas measures them
     const why = TQ.why ? '<p class="why">A country with more stars is worth more points.</p>' : '';
-    const lay = () => {
+    const sect = q.fact ? '<h3 class="fh">Fun fact</h3><p class="fact">' + esc(q.fact) + '</p>' : '';
+    const lay = (fact) => {
       const sws = rest.map((id, i) => { const most = Math.max(1, ...rest.slice(Math.floor(i / n) * n, Math.floor(i / n) * n + n).map((x) => st(x) + 1)); return most * 13.5 + (most - 1) * 2; });          // the stars' column: as wide as this column's longest row of stars, so the card's two side margins are even
-      tqAns.innerHTML = '<h3>' + head + '</h3><div class="rows" style="--n: ' + n + '; --w: ' + wide + 'px">' + rest.map((id, i) => row(id).replace('<div class="r"', '<div class="r" style="--s: ' + sws[i] + 'px"')).join('') + '</div>' + why + rest.filter((id) => q.notes[id]).map((id) => '<p class="note">* ' + esc(q.notes[id]) + '</p>').join('');
+      tqAns.innerHTML = '<h3>' + head + '</h3><div class="rows" style="--n: ' + n + '; --w: ' + wide + 'px">' + rest.map((id, i) => row(id).replace('<div class="r"', '<div class="r" style="--s: ' + sws[i] + 'px"')).join('') + '</div>' + why + rest.filter((id) => q.notes[id]).map((id) => '<p class="note">* ' + esc(q.notes[id]) + '</p>').join('') + (fact ? sect : '');
+      tqAns.classList.toggle('bare', !tqAns.querySelector('.note, .why, .fact'));          // nothing under the rows: the last row's own room is the card's foot (set with every laying: the card is measured as it will stand)
     };
-    tqAns.hidden = !rest.length; lay();
+    tqAns.hidden = !rest.length;
     // the card as laid, with all that stands under its rows, must fit its room (the hud's first row, in whose middle the card stands): one more column
     // until it does; never wider than the window (then the columns stay as they were)
-    const fit = (view.h - view.deck - 2 * 14 + 14) / view.ui;
-    while (!tqAns.hidden && tqAns.offsetHeight > fit && n > 2) { const was = [cols, n]; cols++; n = Math.ceil(rest.length / cols); lay(); if (tqAns.getBoundingClientRect().right > view.w - 16) { [cols, n] = was; lay(); break; } }
-    tqAns.classList.toggle('bare', !tqAns.querySelector('.note, .why'));          // nothing under the rows: the last row's own room is the card's foot
+    const fit = (view.h - view.deck - 2 * 14 + 14) / view.ui, first = [cols, n];
+    const settle = (fact) => { [cols, n] = first; lay(fact); while (!tqAns.hidden && tqAns.offsetHeight > fit && n > 2) { const was = [cols, n]; cols++; n = Math.ceil(rest.length / cols); lay(fact); if (tqAns.getBoundingClientRect().right > view.w - 16) { [cols, n] = was; lay(fact); break; } } };
+    // The fact is tried first. A card that holds the fact in the list's first count of columns is the card without the fact plus the section: one laying, as for a
+    // question with no fact. Only where the fact asked for a column more, or the card with the fact is taller than its room, is the list laid without the fact too,
+    // and the two are held against each other.
+    settle(!!sect);
+    if (sect && !tqAns.hidden && (cols > first[0] || tqAns.offsetHeight > fit)) { const got = [cols, n], tall = tqAns.offsetHeight > fit; settle(false); if (!((got[0] > cols && cols >= 2) || tall)) { [cols, n] = got; lay(true); } }
     TQ.rowId = null; TQ.rowOn = null;
   }
   // The card is fitted by the widths of its words and by its room: laid again, and the view with it, when a lettering arrives late or the window changes.
