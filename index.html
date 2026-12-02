@@ -632,7 +632,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #debrief .tiles b { font-size: 40px; }
 #debrief .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }          /* tiles of one width (the widest word's), so the numbers stand at even steps */
 /* the one control on screen in a flight: it opens the pause card (shown whenever pausing is allowed) */
-#skip { position: absolute; z-index: 6; zoom: var(--ui, 1); font-size: 16px; padding: 5px 10px 6px; white-space: nowrap; }      /* Study's replay, paused: over the end card (showSkip); the tutorial's Skip, in size */
+#skip { position: absolute; z-index: 6; zoom: var(--ui, 1); font-size: 16px; padding: 5px 10px 6px; white-space: nowrap; }      /* Study's replay: over the end card (showSkip); the tutorial's Skip, in size */
+#skip.come { animation: come-in .5s both; }      /* by itself, once the replay has reached its second location: softly, as the pause button comes in with a flight (a pause shows it at once) */
+@media (prefers-reduced-motion: reduce) { #skip.come { animation: none; } }
 /* beside it, how to go on: in the style of Day Trip's key under its globe (paper-white, no box), with an edge in the
    background's navy, which cannot be seen on the dark and keeps the words readable over the map when it is zoomed in */
 #skip-note { position: absolute; z-index: 6; zoom: var(--ui, 1); margin: 0; font: 400 14px/1 var(--text); letter-spacing: .02em; color: var(--paper); white-space: nowrap; pointer-events: none;
@@ -7140,8 +7142,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function replayStep(dt) {
     const R = S.replay;
     R.t += dt;
-    if (R.t >= R.total) { R.done = true; R.i = R.n - 1; R.k = 1; }
+    if (R.t >= R.total) { if (!R.done) { R.done = true; showSkip(); } R.i = R.n - 1; R.k = 1; }
     else if (R.t >= 0) { let i = R.i; while (i + 1 < R.n && R.T[i + 1] <= R.t) i++; R.i = i; R.k = clamp((R.t - R.T[i]) / R.D[i], 0, 1); }
+    // "Skip to the end" comes in by itself once the line has reached its second location, where a third is still to come
+    // (the player, 2026-12-01: "After about 2 locations flown to in the animation end screen of study mode, the skip to the
+    // end button should fade in to appear"). A replay of one or two locations is over as it gets there: no button by itself.
+    if (!R.skip && !R.done && R.n > 2 && reached() >= 2) { R.skip = true; showSkip(); }
     // What the globe keeps near the middle: the line's tip. On the red line the bird stays behind on the last stop
     // delivered, so the globe goes with the tip only as far as the bird stays in full view (20 degrees inside where it is
     // seen whole: the follow rests up to 14 from what it looks at), and goes on to the red line's end once the bird has
@@ -7309,7 +7315,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The wheel pauses it too, and zoomed in it stays paused: a click or still seconds go on only once it is zoomed out to its
   // own view again (the player, 2026-11-16: "it should only be playing when it's zoomed out at the normal view ... 5 seconds
   // idle on Zoom or a click while zoomed should not resume it, because then it's just confusing"). While Study's replay is
-  // paused, "Skip to the end" stands over the end card; after it the globe turns to the last stop (their pick). (The player,
+  // paused, "Skip to the end" stands over the end card (since 2026-12-01 also with the replay running, from its second
+  // location on: showSkip); after it the globe turns to the last stop (their pick). (The player,
   // 2026-11-16, of Fable's replay, where a click ended it with every name on: "I think this is a pretty bad decision ...
   // when you click on it, it should pause the animation ... and you can still rotate the globe ... a little button should
   // pop up in a tasteful place"; their picks by button: "Over the card", "Skip to the end", "click again. also resume if it
@@ -7379,15 +7386,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // idea, 2026-11-16: "maybe when it's paused, there should be a little note somewhere that is reasonable that says, click to
   // resume. Maybe somewhere next to skip to the end in like a muted font"; picked from a picture, "Build it as drawn").
   // "Carry on" is the game's word for going on: the pause card's button, and the line when you come back mid-round.
+  // The button stands there while the replay is paused, at once, and from the replay's second location on by itself, with the
+  // replay running (replayStep sets R.skip; it comes in softly: the class "come"). The note is the paused state's alone:
+  // with the replay running there is nothing to carry on. Both go when the replay ends or the end screen is left.
   function showSkip() {
-    const b = $('skip'), note = $('skip-note'), on = globeHold.on && !!S.replay && !S.replay.done && S.mode === 'over';
-    if (b.hidden !== !on) b.hidden = note.hidden = !on;
+    const b = $('skip'), note = $('skip-note'), R = S.replay, live = !!R && !R.done && R.t < R.total && S.mode === 'over';
+    const paused = live && globeHold.on, on = paused || (live && !!R.skip);
+    if (b.hidden !== !on) { b.classList.toggle('come', on && !paused); b.hidden = !on; }
+    if (note.hidden !== !paused) note.hidden = !paused;
     if (!on) return;
-    const words = zoomedIn() ? 'Zoom out to carry on' : 'Click to carry on';
-    if (note.textContent !== words) note.textContent = words;
     const st = stage.getBoundingClientRect(), card = $('debrief').getBoundingClientRect(), r = b.getBoundingClientRect(), z = view.ui;
     b.style.left = (view.ox - r.width / 2) / z + 'px';
     b.style.top = (card.top - st.top - r.height - 12) / z + 'px';
+    if (!paused) return;
+    const words = zoomedIn() ? 'Zoom out to carry on' : 'Click to carry on';
+    if (note.textContent !== words) note.textContent = words;
     const left = view.ox + r.width / 2, nh = note.getBoundingClientRect().height;
     note.style.left = (left + 14) / z + 'px';
     note.style.top = (card.top - st.top - r.height / 2 - 12 - nh / 2) / z + 'px';
