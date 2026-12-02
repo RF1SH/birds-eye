@@ -1047,7 +1047,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         <div class="how">
           <div class="ill"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><rect x="1.0" y="16.5" width="16" height="11" rx="1.5" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5"/><path d="M5.2 22.1 l2.6 2.9 l4.9 -5.9" fill="none" stroke="var(--good)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.0" y="16.5" width="16" height="11" rx="1.5" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5"/><path d="M24.2 22.1 l2.6 2.9 l4.9 -5.9" fill="none" stroke="var(--good)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><rect x="39.0" y="16.5" width="16" height="11" rx="1.5" fill="var(--paper)" stroke="#b9b2a0" stroke-width="1.5"/></svg></div>
           <p>Land in 3 countries that answer the question.</p>
-          <div class="ill"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><text x="28" y="19" text-anchor="middle" font-size="16" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="var(--ink)">45 sec</text><rect x="1" y="26" width="54" height="4.4" rx="1.6" fill="var(--good)"/></svg></div>
+          <div class="ill"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><text x="28" y="19" text-anchor="middle" font-size="16" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="var(--ink)">30 sec</text><rect x="1" y="26" width="54" height="4.4" rx="1.6" fill="var(--good)"/></svg></div>
           <p>A correct landing adds 10 sec. An incorrect landing subtracts 10 sec.</p>
           <div class="ill levels"><svg width="56" height="50.4" viewBox="0 0 56 50.4" aria-hidden="true"><use href="#i-tqstar" x="46.00" y="3.65" width="10.00" height="9.50"/><use href="#i-tqstar" x="34.80" y="20.45" width="10.00" height="9.50"/><use href="#i-tqstar" x="46.00" y="20.45" width="10.00" height="9.50"/><use href="#i-tqstar" x="23.60" y="37.25" width="10.00" height="9.50"/><use href="#i-tqstar" x="34.80" y="37.25" width="10.00" height="9.50"/><use href="#i-tqstar" x="46.00" y="37.25" width="10.00" height="9.50"/></svg></div>
           <p>well known<br>lesser known<br>least known</p>
@@ -8390,7 +8390,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const setBird = (lon, lat, a, down) => { Object.assign(bird, { lon, lat, a, va: 0, vx: 0, vy: 0, down: !!down }); S.capFit = null; fitClear(); };
   // ---------- Trivia (PLAN, THE TRIVIA RETHINK): a question with several correct countries; the player lands in three of them ----------
   // A day's five questions are the same for everyone (TRIVIA.days), the easiest first, worth 100, 150, 200, 250 and 300 points (TRIVIA.worth): 1,000 a day.
-  // A question opens with 45 sec on its clock (the player, 2026-11-25: "actually make it 45 seconds instead of 60"); a correct country adds 10 sec and an
+  // A question opens with 30 sec on its clock (the player, 2026-12-01: "just make it 30 seconds"; 45 sec from 2026-11-25 until then); a correct country adds 10 sec and an
   // incorrect landing takes 10 sec; a landing in a country that is not counted (a close call, which the question's note explains) takes none. A question
   // closes with three countries found, at 0 sec, or by "Give up" (Enter). Flying takes no energy. A country of 1, 2, 3 stars is worth 1 : 1.5 : 2 (their
   // pick by button, 2026-11-25: "Three steps"); a question's three least known countries are the question's whole worth (tqUnit). A country's stars say how
@@ -8400,7 +8400,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // THE BUILD'S PIECES" lists the picked position of each of its switches). On that page a trivia flight flew as a Study flight. Here it is a game of its own
   // (S.game 'trivia'), so nothing of Study's reaches it: the kept Study flight, Study's choice of region, the sleeping bird's fun fact, "I don't know",
   // "End flight", and whatever Study gains later. Where it does as Study does, the line says so (lookPointed).
-  const TQ_NEED = 3, TQ_START = 45, TQ_ADD = 10, TQ_COST = 10;
+  const TQ_NEED = 3, TQ_START = 30, TQ_ADD = 10, TQ_COST = 10;
   const TQ_MULT = [1, 1.5, 2];          // a country of one, two, three stars
   const TQ = { on: false, day: '', qs: [], i: 0, found: [], wrongs: [], calls: [], note: '', hist: [], rows: [], closed: false, closedT: 0, timeUp: false, end: 0, start0: TQ_START, waitView: false, lastT: 0, landFx: [], page: null, move: null, from: null, lift: false, why: false, rowId: null, rowOn: null, dayOn: false, rowQ: -1, dayTall: 0, dayAt: 0 };
   const tqC = (id) => PLAY.find((c) => c.id === id);
@@ -8448,7 +8448,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return T;
   }
   // Today's five, or the rest of them. The flight starts as a Study flight does: on the ground where the home globe is looking, the view coming down on
-  // the bird (a question's first trip is about 4 sec of its 45: where the bird starts needs no rule; counted 2026-11-24).
+  // the bird (a question's first trip is about 4 sec of its 30: where the bird starts needs no rule; counted 2026-11-24).
   function tqStart() {
     if (S.mode !== 'title') return;
     const day = today(), T = tqSaved(day), at = T ? T.qs.length : 0, qs = tqDayQs(day);
