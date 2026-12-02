@@ -243,6 +243,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
    player, 2026-11-18, of the FAQ's Berlin and Astana: "cut off at the bottom and on the right side ... almost like in a box that
    got cut off"; measured: 1.3 px of line there against 1.9 on the left and on top) */
 .star { display: inline-block; width: .92em; height: .92em; margin-right: .24em; vertical-align: -.11em; overflow: visible; }
+.star.city { width: .688em; }          /* a city's mark: its box as wide as its ink (17.2 of the symbol's 23) */
 
 #bottom { grid-row: 2; display: grid; justify-items: center; min-width: 0; }
 /* Study's results: a fun fact about a location from the flight, on a postcard beside the globe */
@@ -3644,6 +3645,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the other times a capital is mentioned, and to match the way a capital looks in-game".
   const PIN_ART = '<circle r="10.5" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="1.8"/><path d="M0.00,-7.00 L1.85,-2.55 L6.66,-2.16 L3.00,0.97 L4.11,5.66 L0.00,3.15 L-4.11,5.66 L-3.00,0.97 L-6.66,-2.16 L-1.85,-2.55 Z" fill="' + INK + '"/>';
   const STAR = '<svg class="star" viewBox="-11.5 -11.5 23 23" aria-hidden="true">' + PIN_ART + '</svg>';
+  // A city's mark wherever a city is asked or drawn (the clue card, a row of the day card, its location on every map,
+  // cityAt): a ring with a dot. The player, 2026-11-15: "should cities have a symbol as well when they're asked, like
+  // capitals do? to better separate them?"; their pick of 2026-12-02 from a picture of all four on the clue card: "Ring
+  // with a dot", over the plain ring the map drew for a city until then (beside a bold name it reads as the letter O), a
+  // solid dot (a bullet point) and no mark. The box is as wide as the mark's ink (.star.city), so a name stands as far
+  // from the mark as from the capital's symbol (24 px at 1913 x 1073).
+  const CITY_RING = 7.6, CITY_LINE = 2, CITY_DOT = 3.1;
+  const CITY = '<svg class="star city" viewBox="-8.6 -11.5 17.2 23" aria-hidden="true"><circle r="' + CITY_RING + '" fill="' + PAPER + '" stroke="' + INK + '" stroke-width="' + CITY_LINE + '"/><circle r="' + CITY_DOT + '" fill="' + INK + '"/></svg>';
   // The stamp: perforated edge, the bird on blue. The same on every postcard; country stamps belong to the album.
   const STAMP = '<svg class="stamp" viewBox="0 0 30 36" aria-hidden="true">' +
     '<rect x="1.5" y="1.5" width="27" height="33" fill="' + SEA + '" stroke="' + PAPER + '" stroke-width="3" stroke-dasharray="2 2"/>' +
@@ -4830,7 +4839,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         const q = project(it.p);
         if (!q) continue;
         if (it.cap) starAt(q[0] + (it.off ? it.off[0] * z : 0), q[1] + (it.off ? it.off[1] * z : 0), 9 * k * z);          // (off: one of two capitals side by side)
-        else { ctx.beginPath(); ctx.arc(q[0], q[1], 6 * k * z, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke(); }
+        else cityAt(q[0], q[1], 6 * k * z * CITY_RING / 7, 2.5);          // a city: the mark of its clue (until 2026-12-02 a plain ring of radius 6)
       }
     } else {
       // the seas round about in blue italics, the countries in grey capitals, so neither reads as a city
@@ -5363,9 +5372,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // symbol] of [flag] under "Find the capital" (until 2026-11-15 the flag alone under "Find the capital of". The
     // player: "some people may miss it and just see the flag and go to that country ... maybe like '[symbol for
     // capital] of [flag]'"; their pick from a picture: the symbol and a larger small line, both). A capital asked by
-    // its own name has no "of": [symbol] Minsk. A city is asked by its name alone, as a capital is (until 2026-11-15 its
-    // country stood beside it, from the first build. The player: "it shouldn't have the country next to it, obviously").
-    const what = R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, 'A flag') : R.kind === 'flag' ? flagImg(R.c, 'A flag') : (R.kind === 'capital' ? STAR : '') + esc(R.name);
+    // its own name has no "of": [symbol] Minsk. A city is asked by its mark and its name, as a capital is ([mark]
+    // Nagasaki; the mark: CITY). Until 2026-11-15 its country stood beside it, from the first build. The player: "it
+    // shouldn't have the country next to it, obviously".
+    const what = R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, 'A flag') : R.kind === 'flag' ? flagImg(R.c, 'A flag') : (R.kind === 'capital' ? STAR : R.kind === 'city' ? CITY : '') + esc(R.name);
     addr.innerHTML = '<span class="kind">' + { country: 'Find the country', flag: 'Find the country', capital: 'Find the capital', capflag: 'Find the capital', city: 'Find the city' }[R.kind] + '</span><span class="what">' + what + '</span>';
     node.appendChild(addr);
     stampOn(node, T, R);
@@ -5569,8 +5579,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (namesW) outlined(label(wc, here.name, p, wcls, GROUND, wsub, UNDER), wc);
     // a country round's answer: its name alone when its capital stands at its location (tripCaps), else its capital under
     // its name (a country drawn as a dot). A capital: its country, left out where the capital has the country's own
-    // name (Singapore, Monaco: until 2026-11-15 the name stood twice)
-    const sub = R.kind === 'city' ? R.c.name + ', population ~' + people(R.city.pop) : countryRound ? (caps.showA ? null : capLine(R.c)) : R.c.name === R.name ? null : R.c.name;
+    // name (Singapore, Monaco: until 2026-11-15 the name stood twice). A city: its country alone, as a capital (the
+    // player's pick of 2026-12-02 from a picture, "Country alone", over a small gray "pop." on the same line and over
+    // the line until then, "Japan, population ~435 K" in full ink, which came with the first build and was never
+    // picked: a population is "the least important value")
+    const sub = countryRound ? (caps.showA ? null : capLine(R.c)) : R.c.name === R.name ? null : R.c.name;
     // A COUNTRY ASKED WEARS ITS OWN FLAG AND NAME (THE WHOLE LIST 46; until 2026-11-19 a country without room for them
     // on one row had them beside it wherever they hid least, a rule of Claude's of 2026-11-12: Belgium's name lay on
     // the Netherlands, Panama's on the sea). Decided once, for the view at rest (tripCaps), as Study decides a
@@ -5625,18 +5638,19 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // and named. Out of sight, nothing points to it: the round is over (the player, 2026-11-12, of the edge arrow that
   // stood here: "im not going to that anymore. i already got it wrong").
   function drawReveal() {
-    const v = S.trip.reveal, col = PAPER, edge = INK;
+    const v = S.trip.reveal, col = PAPER;
     if (v.area) return;
     if (v.km) reach(v.to, v.km, 1, col);
     arc(v.from, v.to, PAPER, 4 * view.mk); arc(v.from, v.to, INK, 2 * view.mk, [6 * view.mk, 6 * view.mk]);
     const s = project(v.to);
-    // A capital wears the capital's symbol at its spot, as in Study and Free flight; a city, a plain dot; a city that is
+    // A capital wears the capital's symbol at its spot, as in Study and Free flight; a city, the city's mark (cityAt: a
+    // ring with a dot, as on its clue; until 2026-12-02 a plain ring, from the first build); a city that is
     // one of its country's capitals (capCity: Cape Town, asked as a city), the symbol. (Until 2026-11-15
     // a capital had the plain dot too: the first build of Day Trip, never looked at again. The player: "we have the
     // capital symbol there when it's listed on the second line underneath the country, so wanted to be consistent",
     // and of a picture of it: "definitely the symbol on the map".)
     if (s && v.cap) { ctx.globalAlpha = rimDot(s, 10 * view.mk); starAt(s[0], s[1], 7, view.mk); ctx.globalAlpha = 1; }
-    else if (s) { ctx.globalAlpha = rimDot(s, 7 * view.mk); ctx.beginPath(); ctx.arc(s[0], s[1], 7 * view.mk, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 3 * view.mk; ctx.stroke(); ctx.globalAlpha = 1; }
+    else if (s) { ctx.globalAlpha = rimDot(s, 7 * view.mk); cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); ctx.globalAlpha = 1; }
   }
   // Ranked's draw (the player's pick of 2026-11-15, from a picture of three games in a row, after a friend "got china in
   // all of them", "the same capital 2x" and "brazil asked in 3 different ways": "we should change it in a creative way").
@@ -5727,7 +5741,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // again (Singapore). Until 2026-11-15 one line held the clue, the answer and its country under a label of the
   // round's kind, so "Given" headed what was not given (the player, of rounds 3 and 4: "this looks off, doesn't it?
   // ... it's hard to understand what's going on in that"; their pick from a picture).
-  const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : (R.kind === 'capital' ? STAR : '') + esc(R.name);
+  const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : (R.kind === 'capital' ? STAR : R.kind === 'city' ? CITY : '') + esc(R.name);
   const wasOf = (R) => R.kind === 'country' ? '' : R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
   function givenCell(R) {
     const was = wasOf(R);
@@ -6666,6 +6680,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     ctx.globalAlpha = alpha * (col === PAPER ? 0.22 : 0.3); ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = alpha;
     ctx.setLineDash([7 * view.mk, 5 * view.mk]); ctx.strokeStyle = col; ctx.lineWidth = 2.5 * view.mk; ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 1;
+  }
+  // A city's mark on the map: the ring with a dot of its clue (CITY). r: the ring's radius, lw: its line, both in px.
+  function cityAt(x, y, r, lw) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r * CITY_DOT / CITY_RING, 0, 7); ctx.fillStyle = INK; ctx.fill();
   }
   function starAt(x, y, r, u) {
     u = u || 1; r *= u;
