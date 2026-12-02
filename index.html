@@ -813,7 +813,7 @@ html #card.ghost ~ #place { visibility: visible; }
 #faq[data-sec="split"] h3 button i { display: none; }
 #faq[data-sec="split"] h3 button[aria-expanded="true"], #faq[data-sec="split"] h3 button:hover { background: var(--paper-shade); }
 @media (max-height: 650px) { #faq[data-sec] h3 button { padding-top: 3px; padding-bottom: 3px; } }          /* a short window: the list's rows stand closer, as How to play's rows do there (12 px apart, 7 under 650 px of height): 6 px between two rows' words where 10 stand elsewhere, so the whole sheet is one screen at 1366 x 650 (THE WHOLE LIST 118 (a), the player's pick of 2026-11-28 from a picture: "Rows closer"); whole pixels keep the words as balanced in a row's shade as at 5 */
-@media (min-width: 1668px) and (min-height: 1043px) { #faq[data-sec="split"] h3 button { padding-top: 4px; padding-bottom: 6px; } }          /* a big screen, the sheet at 1.45 times its size or more (view.ui): there the clue's face stands 1 px low in its row (1.5 px of the screen at 1913 x 1073, measured by its ink, audit/fz7.py; balanced from 1280 to 1600 px wide), so its words stand 1 px higher */
+:root.ui-145 #faq[data-sec="split"] h3 button { padding-top: 4px; padding-bottom: 6px; }          /* a big screen, the sheet at 1.45 times its size or more (view.ui; the class is set where view.ui is, so the two cannot drift: windows from 1668 x 1043): there the clue's face stands 1 px low in its row (1.5 px of the screen at 1913 x 1073, measured by its ink, audit/fz7.py; balanced from 1280 to 1600 px wide), so its words stand 1 px higher */
 #faq[data-sec="split"] .ans { grid-column: 2; grid-row: 2 / -1; align-self: stretch; min-height: var(--ans-h, 0); margin: 0 0 -22px -20px; padding: 16px 0 22px 20px; border-left: 1px solid var(--paper-shade); }          /* the line between the list and the answer runs from the line under the title to the sheet's foot */
 #faq[data-sec="split"] .ans::before { content: attr(data-q); display: block; margin-bottom: 14px; font: 700 24px/1.05 var(--display); }
 #faq td.who { width: 1px; padding-right: 16px; white-space: nowrap; }
@@ -1239,6 +1239,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // the interface grows with the screen: 1 up to about 1150 px, half as big again on a big screen
     view.ui = clamp(Math.min(w, 1.6 * h) / 1150, 1, 1.5);
     document.documentElement.style.setProperty('--ui', view.ui.toFixed(3));
+    document.documentElement.classList.toggle('ui-145', view.ui >= 1.45);          // the FAQ's questions stand 1 px higher from this size on (#faq[data-sec="split"] h3 button)
     // Borders in whole screen pixels: a card's (2 px times the scale, rounded) and a hairline one thinner. Left to the
     // browser, 2 px at a scale of 1.49 is 2.99 and is drawn as 2, the same as a hairline.
     const b2 = Math.round(2 * view.ui), b1 = Math.max(1, b2 - 1), rootStyle = document.documentElement.style;
@@ -3724,6 +3725,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return pts.every((p) => { const s = project(p); return s && s[0] > mx && s[0] < view.w - mx && s[1] > m + 20 && s[1] < lo; });
   }
   const LOOK_HOLD = 1.6;       // seconds the view rests on the place
+  const LOOK_SEAT = 0.4;       // seconds the look-around's middle takes to glide to a new room's middle (the view's own draw; tqAnchor skips it while paused)
   const LOOK_HURRY = 3;        // how many times faster the view comes back once Space is pressed (0.2 to 0.4 s, as long as an interface's own transitions)
   // A sea is shown whole (the player, 2026-11-12: "Should zoom out to show the entire sea territory (not ocean), in
   // general, but especially if you land on the edge or in the 'acceptable' range"): when a sea is delivered, or you
@@ -6545,7 +6547,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       logH = lerp(logH, Math.max(logH, Math.log(L.H)), smooth(clamp(k * 3, 0, 1))) + (moving ? L.rise * Math.sin(Math.PI * k) : 0);
     }
     if (gaze && !gaze.leaving) {          // looking around: the player's own view, its middle in the middle of the room over the bar
-      const O = gaze, e = smooth(clamp((S.t - (O.tc || O.t0)) / 0.4, 0, 1));          // tc: the middle was sent to a new room since (Trivia's closed question: tqAnchor)
+      const O = gaze, e = smooth(clamp((S.t - (O.tc || O.t0)) / LOOK_SEAT, 0, 1));          // tc: the middle was sent to a new room since (Trivia's closed question: tqAnchor)
       O.own = { n, H: Math.exp(logH) };          // the game's own view meanwhile: scrolling back in to it ends the look-around (lookWheel)
       O.H = clamp(O.H, view.H0, Math.max(gazeWhole(), TQ.move ? Math.exp(TQ.move.h0) : 0));          // (Trivia: a move of the view that begins higher than the whole globe of a room just grown, the bar gone for the day's card, comes down through the move, not in its first frame)
       aim(unit(O.lon, O.lat), O.H, lerp(O.cx0, TQ.page && TQ.page.cx ? TQ.page.cx : view.w / 2, e), lerp(O.cy0, (view.h - view.deck) / 2, e));          // Trivia's closed question: the middle of the room beside its list (tqFit)
@@ -8617,7 +8619,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A player who is looking around already (scrolled out with the question open, the bird down): the view's middle glides to the room beside the list from
   // where it stands, and the view goes to the question's countries as at every close (tqLift).
-  const tqAnchor = () => { if (looking()) { placeCamera(); gaze.cx0 = cam.cx; gaze.cy0 = cam.cy; gaze.tc = S.paused ? S.t - 1 : S.t; } };          // paused, the game's clock stands: no glide, the middle at the new room's at once, as the globe's size is (a second window change while paused left it at the first one's until Carry on: THE WHOLE LIST 123)
+  const tqAnchor = () => { if (looking()) { placeCamera(); gaze.cx0 = cam.cx; gaze.cy0 = cam.cy; gaze.tc = S.paused ? S.t - LOOK_SEAT : S.t; } };          // paused, the game's clock stands: no glide, the middle at the new room's at once, as the globe's size is (a second window change while paused left it at the first one's until Carry on: THE WHOLE LIST 123)
   // The view sets out from where the look-around stands to the closed question's own (tqFit), in the time a landing's view takes to rest.
   function tqGo() {
     const F = TQ.page.fit, ll = lonLat(F.c);
