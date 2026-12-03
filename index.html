@@ -2093,10 +2093,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (around(lon, lat, SOFT, open)) return 0;
     return around(lon, lat, EDGE, open, 3) ? 1 : -1;
   }
+  // A postcard's SHAPE, as a round's (shapeOf; OPUS-LOCATIONS.md section 8): a country, and the country of a flag, is an AREA; a capital and a
+  // city are POINTS (isPoint); a water is a SOFT area, its edge a border zone (seaEdge). How a delivery is judged follows the shape alone.
+  const ITEM_SHAPE = { c: 'area', f: 'area', k: 'point', y: 'point', s: 'soft' };
+  const itemShape = (it) => it.shape || ITEM_SHAPE[it.kind];
   function reaches(it, lon, lat) {
     const c = it.c;
     // a water: from another water, up to EDGE km over the line counts (seaEdge says how well); from land, only 30 km offshore
-    if (it.kind === 's') return seaEdge(it, lon, lat) >= 0;
+    if (itemShape(it) === 'soft') return seaEdge(it, lon, lat) >= 0;
     // A capital's postcard must come down inside the capital's circle, whatever country that is (as in Day Trip and
     // Ranked; until 2026-11-15 only in the capital's own country or at sea, or within 15 km)
     if (isPoint(it)) return kmBetween(lon, lat, ...pointLL(it)) <= pointKm(it);
@@ -2310,7 +2314,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       .forEach((it) => learnSkill(it, memOf(it).box >= 2 ? 1 : 0));
   }
   // A capital or a city is a POINT: a mark on the map with a circle round it, a route to it, its name over it with its country under.
-  const isPoint = (it) => it.kind === 'k' || it.kind === 'y';
+  const isPoint = (it) => itemShape(it) === 'point';
   const pointLL = (it) => (it.kind === 'y' ? [it.city.lon, it.city.lat] : [it.c.cap[1], it.c.cap[2]]);
   const pointName = (it) => (it.kind === 'y' ? it.city.name : it.c.cap[0]);
   const pointKm = (it) => (it.kind === 'y' ? CIRCLE_KM : capKm(it.c));          // a city's circle: Day Trip's and Ranked's (ringKm)
@@ -4970,12 +4974,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // a location is counts once, in what its round is worth (roundWorth); the accuracy points fall with the distance the
   // same way for every location (fallKm). (Until 2026-11-15: its rank among its kind by readers of its Wikipedia page.)
   const HOW_HARD = D.hard || {}, HARD_KEY = { country: 'c:', flag: 'f:', capital: 'k:', capflag: 'kf:' };
-  const hardRow = (R) => (R.kind === 'city' ? [R.city.p, R.city.x] : HOW_HARD[HARD_KEY[R.kind] + R.c.id]) || [100, 50];
+  // A round made by the makers carries its own row (hard: written by areaAsk, pointAsk, cityAsk, as a new location's record will); a round made by
+  // hand (the tests') is looked up by its category.
+  const hardOf = (kind, c, city) => (kind === 'city' ? [city.p, city.x] : HOW_HARD[HARD_KEY[kind] + c.id]);
+  const hardRow = (R) => (R.hard || hardOf(R.kind, R.c, R.city)) || [100, 50];
   const landedBy = (R) => hardRow(R)[0];
-  const areaRound = (R) => R.kind === 'country' || R.kind === 'flag';
+  // A round's SHAPE: what a landing on it is judged by (OPUS-LOCATIONS.md section 8: one way of judging a shape, never one a category). An AREA (a
+  // country, asked by its name or by its flag): anywhere in it is correct, and a landing outside is measured to its nearest edge (areaOf: the area's
+  // outline, its waters). A POINT (a capital, a city): within its circle (ringKm). The makers of a round (areaAsk, pointAsk, cityAsk) write the shape,
+  // the area and the circle into the round; a round made by hand (the tests') takes its category's from SHAPE_OF.
+  const SHAPE_OF = { country: 'area', flag: 'area', capital: 'point', capflag: 'point', city: 'point' };
+  const shapeOf = (R) => R.shape || SHAPE_OF[R.kind], areaOf = (R) => R.area || R.c;
+  const areaRound = (R) => shapeOf(R) === 'area';
   // The circle round a capital or a city: inside it a landing is correct. One circle, CIRCLE_KM, for every capital
   // and city, whatever the clue; the capital of a country drawn as a dot has the dot's own line (capKm).
-  const ringKm = (R) => (R.kind === 'city' ? CIRCLE_KM : capKm(R.c));
+  const ringKm = (R) => R.km || (R.kind === 'city' ? CIRCLE_KM : capKm(R.c));
   // The distance over which accuracy falls to about a third. From a country's nearest edge TRIP_K, for every country,
   // whatever the clue (until 2026-11-15 up to three times as far for a lesser known country, and half again for a flag:
   // 150 to 675 km. The player's pick: one fall). From a capital or a city, inside its circle: such that the circle's edge
@@ -5035,10 +5048,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // one thing after all: this count.
   const ONLY_RIGHT = 'Speed and energy points only count on a correct landing.', ONLY_RIGHT_TIMES = 3;
   // A round as the game holds it: a country (asked by its name or by its flag), a capital (by its name or by its
-  // country's flag), a city.
-  const areaAsk = (kind, c) => ({ kind, c, p: c.u, lon: c.lx, lat: c.ly, name: c.name });
-  const pointAsk = (kind, c) => ({ kind, c, p: unit(c.cap[1], c.cap[2]), lon: c.cap[1], lat: c.cap[2], name: c.cap[0] });
-  const cityAsk = (x) => ({ kind: 'city', c: x.c, city: x, p: unit(x.lon, x.lat), lon: x.lon, lat: x.lat, name: x.name });
+  // country's flag), a city. Each carries its shape (shapeOf) and what that shape is judged by: an area its outline (area), a
+  // point its circle (km).
+  const areaAsk = (kind, c) => ({ kind, shape: 'area', c, area: c, hard: hardOf(kind, c), p: c.u, lon: c.lx, lat: c.ly, name: c.name });
+  const pointAsk = (kind, c) => ({ kind, shape: 'point', c, km: capKm(c), hard: hardOf(kind, c), p: unit(c.cap[1], c.cap[2]), lon: c.cap[1], lat: c.cap[2], name: c.cap[0] });
+  const cityAsk = (x) => ({ kind: 'city', shape: 'point', c: x.c, km: CIRCLE_KM, hard: hardOf('city', x.c, x), city: x, p: unit(x.lon, x.lat), lon: x.lon, lat: x.lat, name: x.name });
   // The day's five, the same for everyone, worked out ahead for every day (D.days, tools/build_days.py): a day climbs
   // (each round is landed by fewer plays than the one before), every day is about equally hard (of the five, a middling
   // player lands about two), they are in five different countries with at most two on one continent, and every
@@ -5089,12 +5103,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // that begins inside it, the spot the bird stands on. The fair time, the cheapest flight that energy use is judged
   // against and the day's tank are all measured to this point, and the results globe draws the shortest route to it.
   function goalOf(R, lon, lat) {
-    if (R.kind !== 'country' && R.kind !== 'flag') return [R.lon, R.lat];
-    if (reaches(R.c.where, lon, lat)) return [lon, lat];
+    if (!areaRound(R)) return [R.lon, R.lat];
+    const A = areaOf(R);
+    if (reaches(A.where, lon, lat)) return [lon, lat];
     let best = Infinity, at = [R.lon, R.lat];
-    for (const r of R.c.fine) for (let i = 0; i < r.length; i += 2) { const d = kmBetween(lon, lat, r[i] / 100, r[i + 1] / 100); if (d < best) { best = d; at = [r[i] / 100, r[i + 1] / 100]; } }
+    for (const r of A.fine) for (let i = 0; i < r.length; i += 2) { const d = kmBetween(lon, lat, r[i] / 100, r[i + 1] / 100); if (d < best) { best = d; at = [r[i] / 100, r[i + 1] / 100]; } }
     // a small island country's waters are the country: the flight can end at its line
-    const z = R.c.zone;
+    const z = A.zone;
     if (z && !z.dot) for (const r of z.rings) for (let i = 0; i < r.length; i += 2) { const d = kmBetween(lon, lat, r[i], r[i + 1]); if (d < best) { best = d; at = [r[i], r[i + 1]]; } }
     return at;
   }
@@ -5514,7 +5529,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const inC = reaches(R.c.where, lon, lat), at = locationAt(lon, lat);
     const same = !inC && !!at.c && at.c !== R.c && (at.c.rg || []).some((r) => (R.c.rg || []).includes(r));
     const floor = inC ? IN_COUNTRY : same ? IN_REGION : 0, lift = (raw) => liftBy(raw, floor);
-    if (areaRound(R)) { const d = inC ? 0 : kmToCountry(R.c, lon, lat); return { right: inC, d, share: inC ? 1 : lift(Math.exp(-Math.max(0, d - 1) / fallKm(R))) }; }
+    if (areaRound(R)) { const A = areaOf(R), inA = A === R.c ? inC : reaches(A.where, lon, lat), d = inA ? 0 : kmToCountry(A, lon, lat); return { right: inA, d, share: inA ? 1 : lift(Math.exp(-Math.max(0, d - 1) / fallKm(R))) }; }
     const d = kmBetween(lon, lat, R.lon, R.lat);
     return { right: d <= ringKm(R), d, share: pointShare(R, d, floor) };
   }
@@ -5522,7 +5537,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // is T.fair and whose cheapest flight costs T.cheap. The FAQ's example landings are scored by this too.
   function landingScore(T, R, lon, lat, took, used) {
     const { right, d, share } = judge(R, lon, lat);
-    const tier = !right ? 'miss' : !areaRound(R) && d <= SPOT_KM ? 'spot' : 'right';
+    const tier = !right ? 'miss' : shapeOf(R) === 'point' && d <= SPOT_KM ? 'spot' : 'right';
     const closeness = Math.round(accMax(T, R) * share);
     const part = partMax(T, R);          // speed and energy use: a tenth of the round each
     const speed = right ? Math.round(part * speedLeft(took, T.fair)) : 0;
@@ -5860,9 +5875,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const rankedRound = ([kind, id, city]) => {
     const c = byId.get(id), same = (y) => y.c === c && y.name === city, x = c && kind === 'city' ? KNOWN.find(same) || CITIES.find(same) : null;
     if (!c || !c.play) return null;
-    if (kind === 'city') return x ? { kind, c, city: x, p: unit(x.lon, x.lat), lon: x.lon, lat: x.lat, name: x.name } : null;
-    if (kind === 'country' || kind === 'flag') return { kind, c, p: c.u, lon: c.lx, lat: c.ly, name: c.name };
-    return c.cap ? { kind, c, p: unit(c.cap[1], c.cap[2]), lon: c.cap[1], lat: c.cap[2], name: c.cap[0] } : null;
+    if (kind === 'city') return x ? cityAsk(x) : null;          // the round's own makers, so a round of a saved flight carries its shape as a new one does
+    if (kind === 'country' || kind === 'flag') return areaAsk(kind, c);
+    return c.cap ? pointAsk(kind, c) : null;
   };
   function rankedKeep() {
     const T = S.trip;
@@ -6074,7 +6089,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const X = '<span class="tick miss">\u2717</span>', cell = (mark, parts) => '<td class="you"><div class="res">' + mark + '<span class="did">' + parts.map((x) => '<span class="part">' + x + '</span>').join(' ') + '</span></div></td>';
     if (!r) return cell(X, ['Not reached']);
     if (r.at === 'Not finished') return cell(X, ['Not finished']);
-    const area = R.kind === 'country' || R.kind === 'flag';
+    const area = areaRound(R);
     const at = !r.right && r.at && r.at !== R.c.name ? '<b class="at">' + esc(r.at) + '</b>' : '';
     const km = area && r.right ? '' : '<span class="km">' + exactKm(r.d) + '</span> away';
     return cell(r.right ? '<span class="tick right">\u2713</span>' : X, [at && km ? at + ',' : at, km].filter(Boolean));
