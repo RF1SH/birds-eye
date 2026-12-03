@@ -378,6 +378,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #study-pick { grid-column: 1 / -1; grid-row: 3; padding-top: 14px; }
 #study-pick .regions { margin-bottom: 3px; }
 #card #study-pick #known { margin: 11px 0 0; }
+/* Study's choices stand in a panel BESIDE the card, its foot on the card's foot, in the card's own paper and border: the card keeps its height when they
+   open, and the list has room for every category at the lettering of today's four (the player's pick of 2026-12-02 by button, from one picture of sixteen
+   categories in both forms: "Beside the card (Recommended)", over "In the card", where sixteen fit only at a lettering of 15 for 18; PLAN, THE WHOLE LIST
+   5). Two columns, filled down the first, then the second (the rows are counted in showStudy's setup). The box's arrow points at the panel, and back
+   when it is open; the open box is shaded. In a window under 1000 px wide the panel would lie over the middle of the globe (at 800 x 600 it hid 10 of Africa's 54
+   countries with Africa picked): there the choices open in the card, as before. */
+@media (min-width: 1000px) {
+  #card { position: relative; }
+  #study-pick { position: absolute; left: calc(100% + var(--b2z) + 8px); bottom: calc(-1 * var(--b2z)); box-sizing: border-box; width: 300px; padding: 18px 22px 16px; background: var(--paper); border: var(--b2z) solid var(--ink); border-radius: 3px; }
+  #study-pick #kinds { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, max-content); justify-content: start; column-gap: 34px; margin: 0 0 14px; }
+  #study-what svg { transform: rotate(-90deg); }
+  #study-what[aria-expanded="true"] { background: var(--paper-shade); }
+  #study-what[aria-expanded="true"] svg { transform: rotate(90deg); }
+}
 .tripbox { display: grid; justify-items: center; align-content: center; padding: 6px 16px; }
 .tripbox span { font-size: 13px; color: var(--ink-soft); }
 .tripbox .row5 { display: flex; gap: 5px; margin-bottom: 6px; }
@@ -7912,8 +7926,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   toBird.addEventListener('click', () => { lookEnd(); toBird.blur(); stage.focus({ preventScroll: true }); });          // so Space still goes on
   $('go').addEventListener('click', () => takeOff('study'));
   // Study's choices of what and where: one line on the home card says what is picked, in a box with an arrow. A click
-  // opens the choices right under it; the card grows at its foot and nothing above moves (steadyCard). While they are
-  // open the home globe shows where Study asks. (The player's picks of 2026-11-20, PLAN 75; until then Study had a tab.)
+  // opens the choices in a panel beside the card (in a narrow window right under the box: the card grows at its foot and nothing
+  // above moves, steadyCard). While they are open the home globe shows where Study asks. (The player's picks of 2026-11-20, PLAN
+  // 75; until then Study had a tab. The panel: their pick of 2026-12-02, PLAN, THE WHOLE LIST 5.) The panel's categories stand
+  // in two columns, the first filled before the second: half of them, rounded up, in each.
+  $('kinds').style.gridTemplateRows = 'repeat(' + Math.ceil($('kinds').children.length / 2) + ', auto)';
   const studyShut = () => { studyOpen = false; $('study-pick').hidden = true; $('study-what').setAttribute('aria-expanded', 'false'); showWhere(); };
   $('study-what').addEventListener('click', () => {
     studyOpen = !studyOpen; $('study-pick').hidden = !studyOpen; $('study-what').setAttribute('aria-expanded', String(studyOpen));
@@ -7950,6 +7967,22 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // of a region's countries will not do: Oceania's eleven island states pull it 15 degrees east of Australia.
   const REGION_VIEW = { Africa: [17, 3], Americas: [-78, 14], Asia: [85, 28], Europe: [15, 50], Oceania: [150, -20] };
   const FIT = 50;                      // a region whose middle is further than this from the middle of them all does not fit
+  // Study's choices open in a panel that lies over the left part of the home globe. The regions picked rest in the middle of the part of the globe
+  // that stays in view (between the panel's edge and the globe's or the window's edge): the globe is turned that much further, in degrees of
+  // longitude at the latitude it rests on, at most PANEL_TURN. 0 when the panel is shut, stands in the card (a narrow window) or clears the globe.
+  const PANEL_TURN = 40;
+  function panelTurn(lat) {
+    const pick = $('study-pick');
+    if (!studyOpen || pick.hidden || S.mode !== 'title' || getComputedStyle(pick).position !== 'absolute') return 0;
+    const edge = pick.getBoundingClientRect().right - stage.getBoundingClientRect().left, R = cam.rho, right = Math.min(view.w, view.tx + R);          // cam.rho: the globe's rim on the screen
+    if (edge <= view.tx - R || right <= edge) return 0;
+    const dx = (edge + right) / 2 - view.tx;
+    if (dx <= 0) return 0;
+    // the angle from the middle of the view at which a point of the globe is drawn dx px from it (project: F sin t / (D - cos t)), found by halving
+    let lo = 0, hi = Math.acos(cam.cos0);
+    for (let i = 0; i < 30; i++) { const t = (lo + hi) / 2; if (cam.F * Math.sin(t) / (cam.D - Math.cos(t)) < dx) lo = t; else hi = t; }
+    return clamp(lo / RAD / Math.cos(lat * RAD), 0, PANEL_TURN);
+  }
   function showWhere(clicked, now) {
     const where = save.study.where, all = !(S.mode === 'title' ? studyOpen : S.game === 'study') || where.includes('World');
     const picked = (c, rs) => (c.rg || []).some((r) => rs.includes(r));
@@ -7963,6 +7996,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     let to = lonLat(m);
     if (!fits) to = [lonLat(mids[Math.max(0, where.indexOf(clicked))])[0], mids.reduce((a, q) => a + lonLat(q)[1], 0) / mids.length];
     to[1] = clamp(to[1], -45, 60);
+    to[0] = wrapLon(to[0] - panelTurn(to[1]));
     atlas.spin = fits ? 0 : 6; atlas.idle = 0;
     if (now) { [atlas.lon, atlas.lat] = to; atlas.to = null; return; }
     let from = [atlas.lon, atlas.lat];
