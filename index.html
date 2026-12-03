@@ -8022,7 +8022,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // That turn is the first try. From it the globe is turned further west, a degree at a time and at most to PANEL_TURN, and tilted up to PANEL_TILT
   // degrees north or south, until no country of the regions picked has its middle under the panel, behind the globe's rim or off the window; where
-  // nothing clears them all, what hides the fewest; of those the least tilt, then the least turn. (The panel grows a row with every second category
+  // nothing clears them all, what hides the fewest; of those the smallest move. (The panel grows a row with every second category
   // built: with a third row, cities, it hid Yemen's middle with Asia picked, and no turn alone cleared it in a window 1440 x 900.) The spot a country's
   // middle would have with the globe resting at [lon, lat] is worked out as aim and project do, from the view as it stands. Returns where to rest.
   const PANEL_TILT = 8;
@@ -8042,9 +8042,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
       return count;
     };
+    // the smallest move first (degrees of tilt plus degrees of further turn): a further turn alone, 9 degrees for Asia in a window 1913 x 1073,
+    // pressed Japan against the globe's rim where a tilt of 2 cleared Yemen
     let best = [wrapLon(to[0] - first), to[1]], least = hidden(best[0], best[1]);
-    for (let tilt = 0; least && tilt <= PANEL_TILT; tilt += 2) for (const sign of tilt ? [1, -1] : [1]) for (let t = Math.floor(first); least && t <= PANEL_TURN; t++) {
-      const at = [wrapLon(to[0] - Math.max(t, first)), clamp(to[1] + sign * tilt, -45, 60)], h = hidden(at[0], at[1]);
+    for (let move = 1; least && move <= PANEL_TILT + PANEL_TURN - first; move++) for (let tilt = Math.min(PANEL_TILT, move - move % 2); least && tilt >= 0; tilt -= 2) for (const sign of tilt ? [1, -1] : [1]) {
+      const turn = first + move - tilt;
+      if (turn > PANEL_TURN || !least) continue;
+      const at = [wrapLon(to[0] - turn), clamp(to[1] + sign * tilt, -45, 60)], h = hidden(at[0], at[1]);
       if (h < least) { least = h; best = at; }
     }
     return best;
