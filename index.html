@@ -1219,6 +1219,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const outside = new Uint8Array(PLAY.length), sanded = new Float32Array(PLAY.length);
   for (const c of PLAY.concat(CONTEXT)) { c.fine = take(streams.F, c.f); c.lo = take(streams.C, c.c); }
   const LAKES = take(streams.L, D.lakes.f), LAKES_LO = take(streams.LC, D.lakes.c);
+  // The locations beyond the countries, capitals, cities and seas (data/places.json, made by tools/build_places.py; OPUS-LOCATIONS.md section 8): ONE record
+  // each, judged by its SHAPE, never by its category. A line's lines come in the two forms a country's outline has, in hundredths of a degree: lines (fine:
+  // the judge's, within 0.77 km of the full line) and lo (coarse: for drawing from high up). The live page has none yet: tools/assemble.py leaves the file out
+  // until rivers go live, so every use finds an empty list.
+  const PLACES = D.places ? (() => { const sf = unpack(D.places.F), sc = unpack(D.places.C); return D.places.places.map((pl) => Object.assign(pl, { lines: take(sf, pl.f.map((x) => x[1])), lo: take(sc, pl.c.map((x) => x[1])) })); })() : [];
   D.seas.forEach((s, k) => { s.rings = take(streams.S, s.s); s.k = k; });
   for (const c of PLAY) { c.play = true; c.flag = null; if (c.a2) loadFlag(c); }
   // A water's point is where it is named and where "shown the way" leads, so it must be somewhere
@@ -5053,6 +5058,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const areaAsk = (kind, c) => ({ kind, shape: 'area', c, area: c, hard: hardOf(kind, c), p: c.u, lon: c.lx, lat: c.ly, name: c.name });
   const pointAsk = (kind, c) => ({ kind, shape: 'point', c, km: capKm(c), hard: hardOf(kind, c), p: unit(c.cap[1], c.cap[2]), lon: c.cap[1], lat: c.cap[2], name: c.cap[0] });
   const cityAsk = (x) => ({ kind: 'city', shape: 'point', c: x.c, km: CIRCLE_KM, hard: hardOf('city', x.c, x), city: x, p: unit(x.lon, x.lat), lon: x.lon, lat: x.lat, name: x.name });
+  // A LINE's round (a river): its line judges it (lineJudge, lineGoal) and km is its band. p, lon, lat: one point of the line (the middle point of its
+  // longest line) where something needs a single point. hard: the location's own row once it has one (S1, not yet), until then the row hardRow gives a
+  // location it knows nothing of.
+  const lineAsk = (kind, L) => { const l = L.lines.reduce((a, b) => (b.length > a.length ? b : a)), m = 2 * Math.floor(l.length / 4), lon = l[m] / 100, lat = l[m + 1] / 100; return { kind, shape: 'line', line: L, km: L.km, hard: L.hard || [100, 50], p: unit(lon, lat), lon, lat, name: L.name }; };
   // The day's five, the same for everyone, worked out ahead for every day (D.days, tools/build_days.py): a day climbs
   // (each round is landed by fewer plays than the one before), every day is about equally hard (of the five, a middling
   // player lands about two), they are in five different countries with at most two on one continent, and every
@@ -5069,14 +5078,15 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return { day, start: TRIP_START, rounds: [areaAsk('country', PLAY[a]), areaAsk('flag', PLAY[b]), pointAsk('capital', PLAY[k]), pointAsk('capflag', PLAY[kf]), cityAsk(FIVE[y])] };
   }
   // How far a point is from the lines of some rings (lon and lat, times q), along the globe: each stretch between two
-  // corner points is a great circle, and the nearest point may lie anywhere on it.
-  function kmToRings(rings, q, lon, lat) {
+  // corner points is a great circle, and the nearest point may lie anywhere on it. open: the rings are LINES (a river's), whose two
+  // ends are open: no stretch from the last point back to the first, which a country's outline has. k: which of them is nearest.
+  function nearestOf(rings, q, lon, lat, open) {
     const p = unit(lon, lat);
-    let best = Infinity;
-    for (const r of rings) {
-      const n = r.length / 2;
-      let a = unit(r[2 * n - 2] / q, r[2 * n - 1] / q), da = Math.acos(clamp(dot(p, a), -1, 1));
-      for (let i = 0; i < n; i++) {
+    let best = Infinity, at = -1;
+    for (let k = 0; k < rings.length; k++) {
+      const r = rings[k], n = r.length / 2;
+      let a = open ? unit(r[0] / q, r[1] / q) : unit(r[2 * n - 2] / q, r[2 * n - 1] / q), da = Math.acos(clamp(dot(p, a), -1, 1));
+      for (let i = open ? 1 : 0; i < n; i++) {
         const b = unit(r[2 * i] / q, r[2 * i + 1] / q), db = Math.acos(clamp(dot(p, b), -1, 1));
         let d = Math.min(da, db);
         const nx = a[1] * b[2] - a[2] * b[1], ny = a[2] * b[0] - a[0] * b[2], nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(nx, ny, nz);
@@ -5084,12 +5094,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         if (L > 1e-12 && (a[1] * p[2] - a[2] * p[1]) * nx + (a[2] * p[0] - a[0] * p[2]) * ny + (a[0] * p[1] - a[1] * p[0]) * nz >= 0
           && (p[1] * b[2] - p[2] * b[1]) * nx + (p[2] * b[0] - p[0] * b[2]) * ny + (p[0] * b[1] - p[1] * b[0]) * nz >= 0)
           d = Math.min(d, Math.abs(Math.asin(clamp((p[0] * nx + p[1] * ny + p[2] * nz) / L, -1, 1))));
-        if (d < best) best = d;
+        if (d < best) { best = d; at = k; }
         a = b; da = db;
       }
     }
-    return best * R_KM;
+    return { km: best * R_KM, k: at };
   }
+  function kmToRings(rings, q, lon, lat) { return nearestOf(rings, q, lon, lat, false).km; }
   // How far a landing outside a country is from it: to the nearest point of its outline, and for a small island country
   // of its line or its circle (its waters are the country). Along the outline's lines: until 2026-11-13 it went to the
   // corner points alone, which on a straight coast lie far apart (19 km read off Florida where it was 15).
@@ -5102,7 +5113,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // route would be just to go to the edge of the country that's closest"): the nearest point of it, and for a round
   // that begins inside it, the spot the bird stands on. The fair time, the cheapest flight that energy use is judged
   // against and the day's tank are all measured to this point, and the results globe draws the shortest route to it.
+  // A LINE (a river) is an area too, its band of R.km (58 km) round the line (the player's pick "As a country"): the flight ends at the band's nearest point,
+  // R.km from the line's nearest corner point toward where the round begins, and where the round begins when that is in the band.
+  function lineGoal(R, lon, lat) {
+    if (nearestOf(R.line.lines, 100, lon, lat, true).km <= R.km) return [lon, lat];
+    let best = Infinity, at = [R.lon, R.lat];
+    for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const d = kmBetween(lon, lat, l[i] / 100, l[i + 1] / 100); if (d < best) { best = d; at = [l[i] / 100, l[i + 1] / 100]; } }
+    return lonLat(slerp(unit(at[0], at[1]), unit(lon, lat), R.km / best));
+  }
   function goalOf(R, lon, lat) {
+    if (shapeOf(R) === 'line') return lineGoal(R, lon, lat);
     if (!areaRound(R)) return [R.lon, R.lat];
     const A = areaOf(R);
     if (reaches(A.where, lon, lat)) return [lon, lat];
@@ -5525,7 +5545,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // "A little bit less steep": 85 in 100 at the circle's edge where it was 80, my number, shown to them built.)
   const pointShare = (R, d, floor) => (d <= ringKm(R) ? Math.exp(-Math.max(0, d - SPOT_KM) / fallKm(R)) : (floor || 0) + (AT_EDGE - (floor || 0)) * Math.exp(-(d - ringKm(R)) / pastKm(R)));
   const liftBy = (raw, floor) => (floor ? Math.max(raw, Math.min(floor + (1 - floor) * raw, LIFT_CAP)) : raw);
+  // A LINE (a river), as the player picked it after flying the rivers trial (2026-12-03 10:32 EST, by button): a landing within R.km (58 km) of the line's
+  // nearest point is ON it, correct with the whole accuracy; farther out it is incorrect and scored as a country from that edge ("As a country"): the
+  // country's fall (TRIP_K) from the band's edge, and its floor for a landing in a country of the line's own regions. d: how far from the line itself
+  // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own]: for the note).
+  function lineJudge(R, lon, lat) {
+    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = n.km <= R.km, at = locationAt(lon, lat);
+    const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
+    return { right: on, d: on ? 0 : n.km, share: on ? 1 : liftBy(Math.exp(-Math.max(0, n.km - R.km - 1) / TRIP_K), same ? IN_REGION : 0), part: on ? L.parts[L.f[n.k][0]] : null };
+  }
   function judge(R, lon, lat) {
+    if (shapeOf(R) === 'line') return lineJudge(R, lon, lat);
     const inC = reaches(R.c.where, lon, lat), at = locationAt(lon, lat);
     const same = !inC && !!at.c && at.c !== R.c && (at.c.rg || []).some((r) => (R.c.rg || []).includes(r));
     const floor = inC ? IN_COUNTRY : same ? IN_REGION : 0, lift = (raw) => liftBy(raw, floor);
@@ -9334,7 +9364,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
   window.birdsEye = { trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
-    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
+    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
