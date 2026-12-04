@@ -1581,7 +1581,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return { verts: new Float32Array(verts), index: new Uint32Array(index), ranges, segs: new Float32Array(segs), segRanges, caps };
   }
 
-  let progFill, progLine, progDisk, diskVAO, LOD = [], gratVAO, gratCount = 0, lastLineBuffer = null;
+  let progFill, progLine, progDisk, diskVAO, LOD = [], gratVAO, gratCount = 0, lastLineBuffer = null, makeLineVAO = null;
   function setupGL() {
     progFill = program(FILL_VS, FRAG);
     progLine = program(LINE_VS, FRAG);
@@ -1615,6 +1615,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
       return vao;
     };
+    makeLineVAO = lineVAO;          // the rivers' lines are made again when PLACES' rivers change (drawRivers)
 
     // The same land twice: in full detail for low down, and thinned for high up.
     for (const [key, lakes] of [['fine', LAKES], ['lo', LAKES_LO]]) {
@@ -1820,6 +1821,26 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // picture LIGHT-question.) Far from the paper-white of an answer: measured, a lift moves a color 4 to 11, a flash
   // 21 to 50. Sand, the land that is not in the game, is not lit: on it the lift cannot be seen.
   const LIFT = 0.2;
+  // THE RIVERS, ALWAYS DRAWN (E4; the player's picks "Always drawn", 2026-12-02, its option's line "as pictured: plain blue lines, like your lakes", in every game, and "Thinner
+  // with the map", 2026-12-03, the second rivers trial's line: RIVER_W on the ground, thinner as the view goes up as the ground is, never under RIVER_LEAST of it).
+  // On the globe's layer right after the lakes, as a lake: every border (a landing's bold one too), the lit river and every mark stay over it. Every river of
+  // PLACES, fine low down and coarse high up (the countries' own switch), made again when PLACES' rivers change. The live page has none yet.
+  const RIVER_W = 2.4, RIVER_LEAST = 0.2;
+  let riverKey = -1;
+  function drawRivers(L) {
+    const list = PLACES.filter((q) => q.category === 'river');
+    if (riverKey !== list.length) {
+      riverKey = list.length;
+      LOD.forEach((M, j) => {
+        if (M.riv) { gl.deleteVertexArray(M.riv.vao); gl.deleteBuffer(M.riv.buf); M.riv = null; }
+        const segs = [];
+        for (const q of list) for (const l of (j ? q.lo : q.lines)) { let a = null; for (let i = 0; i < l.length; i += 2) { const b = unit(l[i] / 100, l[i + 1] / 100); if (a) segs.push(a[0], a[1], a[2], b[0], b[1], b[2]); a = b; } }
+        if (segs.length) M.riv = { vao: makeLineVAO(new Float32Array(segs)), buf: lastLineBuffer, n: segs.length / 6 };
+      });
+      gl.bindVertexArray(null);
+    }
+    if (L.riv) lines(L.riv.vao, L.riv.n, RIVER_W * view.mk * Math.max(RIVER_LEAST, Math.min(1, view.H0 / cam.H)), colour(SEA));
+  }
   function drawGlobe(lit, water, zone) {
     const sp = rgb(SPACE), sea = rgb(SEA);
     // corners of the screen, as a fraction of the globe's radius: is the screen all globe?
@@ -1880,6 +1901,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     uniforms(progLine);
     gl.uniform1f(progLine.u.uPush, 1);
     const far = L === LOD[1];
+    drawRivers(L);          // after the lakes, under every border (E4)
     segments(L, shown.filter((i) => i >= L.np).map((i) => L.segRanges[i]), 1, colour(SAND_LINE));
     segments(L, shown.filter((i) => i < L.np).map((i) => L.segRanges[i]), far ? 0.9 : 1.3, colour(PAPER));
     if (corner > 0.55) disk(1, colour(INK, 0.3));         // shade only shows near the rim
