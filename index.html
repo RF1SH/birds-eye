@@ -5670,7 +5670,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // A LINE (a river), as the player picked it after flying the rivers trial (2026-12-03 10:32 EST, by button): a landing within R.km (58 km) of the line's
   // nearest point is ON it, correct with the whole accuracy; farther out it is incorrect and scored as a country from that edge ("As a country"): the
   // country's fall (TRIP_K) from the band's edge, and its floor for a landing in a country of the line's own regions. d: how far from the line itself
-  // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own]: for the note).
+  // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own, the one name shown]: for the note).
   function lineJudge(R, lon, lat) {
     const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = n.km <= R.km, at = locationAt(lon, lat);
     const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
