@@ -3459,9 +3459,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (v && bird.down) {
         const key = Math.round(Math.log(cam.pxRad) * 6) + '|' + Math.round(x) + '|' + Math.round(y);
         if (v.offKey !== key) {
-          const A = S.trip.rounds[S.trip.i].c, up = above();
+          const A = S.trip.rounds[S.trip.i].c || null, up = above();
           const on = (yy) => { let n = 0; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const ll = unproject(x - box.half + 6 + (2 * box.half - 12) * i / 4, yy - box.rise + (box.rise + box.drop) * j / 2), r = ll && regionAt(ll[0], ll[1]); if (r && r.c === A) n++; } return n; };
-          const under = on(y);
+          const under = A ? on(y) : 0;
           v.offKey = key; v.off = under > 3 && on(up) < under;
         }
         if (v.off) return above();
@@ -3990,7 +3990,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The correct location, where one is shown: a round's answer; in Study the postcard's, once the way is shown.
   function lookAnswer() {
     const T = S.trip;
-    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: R.name, p: v.to, area: v.area, c: R.c, mark: v.cap ? 11.5 : 8.5 }; }
+    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: R.name, p: v.to, area: v.area, c: R.c || null, mark: v.cap ? 11.5 : 8.5 }; }
     const t = S.game === 'study' && S.tickets[0];
     if (t && t.shown) { const it = t.it; return { name: isPoint(it) ? pointName(it) : it.c.name, p: pointOf(it), area: !isPoint(it), c: it.c, mark: it.kind === 'y' ? 8.5 : 11.5, sea: it.kind === 's' }; }
     return null;
@@ -5062,6 +5062,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // longest line) where something needs a single point. hard: the location's own row once it has one (S1, not yet), until then the row hardRow gives a
   // location it knows nothing of.
   const lineAsk = (kind, L) => { const l = L.lines.reduce((a, b) => (b.length > a.length ? b : a)), m = 2 * Math.floor(l.length / 4), lon = l[m] / 100, lat = l[m + 1] / 100; return { kind, shape: 'line', line: L, km: L.km, hard: L.hard || [100, 50], p: unit(lon, lat), lon, lat, name: L.name }; };
+  // A ROUND'S IDENTITY (E1 of the new locations): a line's round (a river) has no country; it is known by its record's id ("river:nile"),
+  // every other round by its country's id, as until now. A round's row of results names its country and flag's code, '' for a line's round,
+  // which carries its record's id instead (the save reads the round back by it: savedAsk, rankedRound). Its look is E3's and E2's.
+  const keyOf = (R) => (R.line ? R.line.id : R.c.id);
+  const askedOf = (R) => (R.line ? { country: '', a2: '', id: R.line.id } : { country: R.c.name, a2: R.c.a2 });
   // The day's five, the same for everyone, worked out ahead for every day (D.days, tools/build_days.py): a day climbs
   // (each round is landed by fewer plays than the one before), every day is about equally hard (of the five, a middling
   // player lands about two), they are in five different countries with at most two on one continent, and every
@@ -5646,7 +5651,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const took = S.t - T.t0, used = T.e0 - S.energy, cheap = T.cheap;
     const scored = landingScore(T, R, lon, lat, took, used), { right, d, tier, closeness, speed, energy, pts } = scored;
     T.score += pts;
-    T.results.push({ kind: R.kind, name: R.name, country: R.c.name, a2: R.c.a2, pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
+    T.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
     Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: R.p, km: countryRound ? 0 : ringKm(R), right, area: countryRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)) } });
     T.results[T.results.length - 1].at = here.name || 'Open ocean';
     Object.assign(T.results[T.results.length - 1], { path: (T.trk || []).concat([[lon, lat, 0]]), from: T.from.slice(), goal: T.goal.slice(), land: [lon, lat] }); T.trk = null;
@@ -5694,7 +5699,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // player's pick of 2026-12-02 from a picture, "Country alone", over a small gray "pop." on the same line and over
     // the line until then, "Japan, population ~435 K" in full ink, which came with the first build and was never
     // picked: a population is "the least important value")
-    const sub = countryRound ? (caps.showA ? null : capLine(R.c)) : R.c.name === R.name ? null : R.c.name;
+    const sub = countryRound ? (caps.showA ? null : capLine(R.c)) : !R.c || R.c.name === R.name ? null : R.c.name;
     // A COUNTRY ASKED WEARS ITS OWN FLAG AND NAME (THE WHOLE LIST 46; until 2026-11-19 a country without room for them
     // on one row had them beside it wherever they hid least, a rule of Claude's of 2026-11-12: Belgium's name lay on
     // the Netherlands, Panama's on the sea). Decided once, for the view at rest (tripCaps), as Study decides a
@@ -5853,7 +5858,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // round's kind, so "Given" headed what was not given (the player, of rounds 3 and 4: "this looks off, doesn't it?
   // ... it's hard to understand what's going on in that"; their pick from a picture).
   const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : (R.kind === 'capital' ? STAR : R.kind === 'city' ? CITY : '') + esc(R.name);
-  const wasOf = (R) => R.kind === 'country' ? '' : R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
+  const wasOf = (R) => R.kind === 'country' || R.line ? '' :          // a line's round (E1): nothing in gray, as a country's (E2's words)
+                        R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
   function givenCell(R) {
     const was = wasOf(R);
     return '<td class="asked"><span class="big">' + clueOf(R) + '</span>' + (was ? '<span class="was">' + esc(was) + '</span>' : '') + '</td>';
@@ -5890,7 +5896,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function tripSave() {
     const T = S.trip;
     if (T.endless || T.tutor) return;          // only a Day Trip is kept as it goes
-    save.trips[T.day] = { score: T.score, rounds: T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land })),
+    save.trips[T.day] = { score: T.score, rounds: T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land, id: r.id })),
       at: [Math.round(bird.lon * 1000) / 1000, Math.round(bird.lat * 1000) / 1000], open: inRound() ? T.i : undefined };
     for (const d in save.trips) if (d !== T.day) for (const r of save.trips[d].rounds) { delete r.path; delete r.from; delete r.goal; delete r.land; }      // only today's card can be opened again
     persist();
@@ -5903,6 +5909,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // flight and its points counted: an option of the builder's that the player had picked on 2026-11-12.)
   const RANKED_PATHS = 40000;          // points of flown paths kept in all (about 0.7 MB), the newest rounds first: an older round keeps its result and loses its line on the end globe
   const rankedRound = ([kind, id, city]) => {
+    if (typeof id === 'string' && id.includes(':')) { const L = PLACES.find((q) => q.id === id); return L ? lineAsk(kind, L) : null; }          // a line's round (E1)
     const c = byId.get(id), same = (y) => y.c === c && y.name === city, x = c && kind === 'city' ? KNOWN.find(same) || CITIES.find(same) : null;
     if (!c || !c.play) return null;
     if (kind === 'city') return x ? cityAsk(x) : null;          // the round's own makers, so a round of a saved flight carries its shape as a new one does
@@ -5915,7 +5922,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const open = inRound();
     if (!open && (!T.results.length || !tripMore(T))) { delete save.ranked; persist(); return; }          // nothing landed yet, or no energy to take off with: nothing to carry on
     let room = RANKED_PATHS;
-    const results = T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, used: r.used, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land }));
+    const results = T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, used: r.used, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land, id: r.id }));
     for (let i = results.length - 1; i >= 0; i--) {
       const r = results[i];
       if (!r.path) continue;
@@ -5923,7 +5930,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (room < 0) { delete r.path; delete r.from; delete r.goal; delete r.land; }
     }
     save.ranked = { score: T.score, energy: +S.energy.toFixed(3), at: [+bird.lon.toFixed(3), +bird.lat.toFixed(3)], used: [...T.used],
-      rounds: T.rounds.slice(0, T.results.length + (open ? 1 : 0)).map((R) => [R.kind, R.c.id, R.city ? R.city.name : 0]), results };
+      rounds: T.rounds.slice(0, T.results.length + (open ? 1 : 0)).map((R) => [R.kind, keyOf(R), R.city ? R.city.name : 0]), results };
     if (open) save.ranked.open = 1;
     persist();
   }
@@ -5937,7 +5944,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     delete k.open;
     if (open && rounds.length === k.results.length + 1 && rounds[rounds.length - 1]) {
       const R = rounds[rounds.length - 1];
-      k.results.push({ kind: R.kind, name: R.name, country: R.c.name, a2: R.c.a2, pop: R.city ? R.city.pop : 0, right: false, tier: 'miss', d: 0, closeness: 0, speed: 0, secs: 0, energy: 0, pts: 0, at: 'Not finished' });
+      k.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right: false, tier: 'miss', d: 0, closeness: 0, speed: 0, secs: 0, energy: 0, pts: 0, at: 'Not finished' });
     }
     const whole = rounds.every(Boolean) && rounds.length === k.results.length && k.results.length > 0;
     if (!whole || !(k.energy > 0.5)) { if (k.score > save.endless) save.endless = k.score; delete save.ranked; }
@@ -5948,6 +5955,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // day's five are now. (Until 2026-11-15 the saved landings were set beside the day's five as drawn anew: after the
   // five changed during a day, beside other clues.)
   function savedAsk(r) {
+    if (r.id) { const L = PLACES.find((q) => q.id === r.id); return L ? lineAsk(r.kind, L) : null; }          // a line's round (E1): its record, read by its id
     const c = PLAY.find((c) => c.name === r.country);
     if (!c) return null;
     if (r.kind === 'country' || r.kind === 'flag') return areaAsk(r.kind, c);
@@ -5967,7 +5975,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!t || t.open == null) return;
     if (t.open === t.rounds.length && t.rounds.length < 5) {
       const R = makeTrip(today()).rounds[t.open];
-      t.rounds.push({ kind: R.kind, name: R.name, country: R.c.name, a2: R.c.a2, pop: R.city ? R.city.pop : 0, right: false, tier: 'miss', d: 0, closeness: 0, speed: 0, secs: 0, energy: 0, pts: 0, at: 'Not finished' });
+      t.rounds.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right: false, tier: 'miss', d: 0, closeness: 0, speed: 0, secs: 0, energy: 0, pts: 0, at: 'Not finished' });
     }
     delete t.open;
     persist();
@@ -6048,7 +6056,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     keys.left = keys.right = keys.up = keys.down = keys.flap = false; pull.at = null;
     fx.length = 0;
     // the answers, named in ink: an answer is never red, the dot where you came down wears the verdict
-    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c, p: r.p, name: r.name, city: r.kind !== 'country' && r.kind !== 'flag', i }));
+    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: r.p, name: r.name, city: r.kind !== 'country' && r.kind !== 'flag', i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
     atlas.from = from; atlas.to = [lon, clamp(lat, -45, 60)]; atlas.k = 0; atlas.secs = 0; S.tour = null; atlas.lon = from[0]; atlas.lat = from[1]; atlas.spin = 0; atlas.idle = 0;
@@ -6120,8 +6128,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!r) return cell(X, ['Not reached']);
     if (r.at === 'Not finished') return cell(X, ['Not finished']);
     const area = areaRound(R);
-    const at = !r.right && r.at && r.at !== R.c.name ? '<b class="at">' + esc(r.at) + '</b>' : '';
-    const km = area && r.right ? '' : '<span class="km">' + exactKm(r.d) + '</span> away';
+    const at = !r.right && r.at && (!R.c || r.at !== R.c.name) ? '<b class="at">' + esc(r.at) + '</b>' : '';
+    const km = shapeOf(R) !== 'point' && r.right ? '' : '<span class="km">' + exactKm(r.d) + '</span> away';
     return cell(r.right ? '<span class="tick right">\u2713</span>' : X, [at && km ? at + ',' : at, km].filter(Boolean));
   }
   // green correct, red wrong (or not reached), a row of `per`
@@ -7731,7 +7739,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // half of a name its room does not reach that name, and "Egypt" would stand right under the plate "Egypt, Cairo".)
     // And the name the pointer is ON (pointed: a name answers for what it names) is away whatever it names. A city's dot is
     // a mark, not a name: it stays, as every mark under the plate does.
-    const own = (a) => !!plate && (plate.on === a || (!a.city && (a.c.water ? !!plate.sea && a.c.name === plate.name : !plate.sea && a.c === plate.c)));
+    const own = (a) => !!plate && (plate.on === a || (!a.city && !!a.c && (a.c.water ? !!plate.sea && a.c.name === plate.name : !plate.sea && a.c === plate.c)));
     for (const { a, s, at, half, name, size, q } of todo) {
       const away = own(a) || covers(hoverBox, at[0], at[1], half, 9 * q);
       if (!away) { a.at = at; a.half = half; }
@@ -8553,7 +8561,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // pointer on the word "Italy" read the ground under the word, "Germany" (4 of 5 rounds of a Day Trip, audit/pd4.py).
     if (S.mode !== 'fly') for (const a of atlasNames) {
       const b = a.box;
-      if (b && Math.abs(b.x - x) < b.half && Math.abs(b.y - y) < b.tall) return a.c.water ? { x, y, name: a.c.name, sea: true, w: a.c.index, on: a } : { x, y, name: a.c.name, c: a.c, on: a };
+      if (b && Math.abs(b.x - x) < b.half && Math.abs(b.y - y) < b.tall) return !a.c ? { x, y, name: a.name, on: a } : a.c.water ? { x, y, name: a.c.name, sea: true, w: a.c.index, on: a } : { x, y, name: a.c.name, c: a.c, on: a };
     }
     const ll = unproject(x, y), r = ll && locationAt(ll[0], ll[1]);
     return r && r.name ? { x, y, name: nameOf(r), c: r.c, sea: r.sea, w: r.w, s: r.s } : null;
