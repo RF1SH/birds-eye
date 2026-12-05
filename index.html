@@ -1830,20 +1830,41 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // On the globe's layer right after the lakes, as a lake: every border (a landing's bold one too), the lit river and every mark stay over it. Every river of
   // PLACES, fine low down and coarse high up (the countries' own switch), made again when PLACES' rivers change. The live page has none yet.
   const RIVER_W = 2.4, RIVER_LEAST = 0.2;
-  let riverKey = -1;
+  let riverKey = -1, riverCaps = [], riverCapKey = -1;          // riverCaps: each drawn line's bounding circle (riversNear)
   function drawRivers(L) {
     const list = PLACES.filter((q) => q.category === 'river').concat([MORE]), key = list.length + ':' + MORE.lines.length;
     if (riverKey !== key) {
-      riverKey = key;
+      riverKey = key; riverCaps = []; riverCapKey = key;          // each line's bounding circle for riversNear, from the same points (no second pass at a landing)
       LOD.forEach((M, j) => {
         if (M.riv) { gl.deleteVertexArray(M.riv.vao); gl.deleteBuffer(M.riv.buf); M.riv = null; }
         const segs = [];
-        for (const q of list) for (const l of (j ? q.lo : q.lines)) { let a = null; for (let i = 0; i < l.length; i += 2) { const b = unit(l[i] / 100, l[i + 1] / 100); if (a) segs.push(a[0], a[1], a[2], b[0], b[1], b[2]); a = b; } }
+        for (const q of list) for (const l of (j ? q.lo : q.lines)) { let a = null; const us = []; for (let i = 0; i < l.length; i += 2) { const b = unit(l[i] / 100, l[i + 1] / 100); us.push(b); if (a) segs.push(a[0], a[1], a[2], b[0], b[1], b[2]); a = b; } riverCap(q, j, l, us); }
         if (segs.length) M.riv = { vao: makeLineVAO(new Float32Array(segs)), buf: lastLineBuffer, n: segs.length / 6 };
       });
       gl.bindVertexArray(null);
     }
     if (L.riv) lines(L.riv.vao, L.riv.n, RIVER_W * view.mk * Math.max(RIVER_LEAST, Math.min(1, view.H0 / cam.H)), colour(SEA));
+  }
+  // THE RIVERS AS DRAWN NEAR A POINT: the lines drawRivers draws (every river of PLACES and the large ones, MORE), in the form it draws them in the camera as it
+  // stands (fine low down, coarse high up), whose bounding circle comes within rad (radians) of p; skip: a record left out (the river being named). A river's
+  // name keeps off them (riverPin, placeNames): across another river it reads as that one's name (the Volga's, one line out from its point by Moscow, lay on a
+  // thin river beside it; the Mississippi's at St. Louis on the Missouri). Each line's circle is worked out once (a unit vector and its widest angle).
+  // Built with the drawn lines (drawRivers, from the same unit vectors), else here at the first call (a page that has not drawn them).
+  function riverCap(q, j, l, us) {          // us: the line's points as unit vectors
+    if (!us.length) return;
+    const c = [0, 0, 0]; for (const u of us) { c[0] += u[0]; c[1] += u[1]; c[2] += u[2]; }
+    const n = norm(c); let m = 1; for (const u of us) m = Math.min(m, dot(n, u));
+    riverCaps.push({ q, j, l, n, r: Math.acos(clamp(m, -1, 1)) });
+  }
+  function riversNear(p, rad, skip) {
+    const list = PLACES.filter((q) => q.category === 'river').concat([MORE]), key = list.length + ':' + MORE.lines.length;
+    if (riverCapKey !== key) {
+      riverCapKey = key; riverCaps = [];
+      for (const q of list) [q.lines, q.lo].forEach((set, j) => set.forEach((l) => { const us = []; for (let i = 0; i < l.length; i += 2) us.push(unit(l[i] / 100, l[i + 1] / 100)); riverCap(q, j, l, us); }));
+    }
+    const j = cam.pxRad / R_KM < 0.2 ? 1 : 0, out = [];
+    for (const C of riverCaps) if (C.j === j && C.q !== skip && Math.acos(clamp(dot(C.n, p), -1, 1)) < C.r + rad) out.push(C.l);
+    return out;
   }
   function drawGlobe(lit, water, zone) {
     const sp = rgb(SPACE), sea = rgb(SEA);
@@ -3637,30 +3658,51 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // first. Free: on the screen, over the bar, off the pause button's corner, clear of the river as drawn and of the bird. Decided once, in the view at rest
   // (tripCaps), else the view the bird stands in; then it rides with the map as a pin's name does (f.pin). AFTER A CORRECT LANDING (onIt): the same rule round the
   // bird, which stands on the river (the name under the bird lay across the Danube at Budapest): under the bird first (the game's seat for a name by the bird),
-  // then beside it, over it, its corners; the trial they flew stood the name beside the bird on its side clearer of the river.
+  // then beside it, over it, its corners; the trial they flew stood the name beside the bird on its side clearer of the river. WHERE NO SPOT OF THE EIGHT IS FREE: the
+  // same eight once more, one line of a name farther out (NAME_LINE), in the same order, before the least covered of all sixteen. With the names that say "River"
+  // (E5) every spot round the Volga's nearest point to Moscow touched the river at 1280 x 720 (18 of its points under "Volga River", across it), and round the
+  // Mississippi's to Chicago at every window; one line farther out each has a free spot (a ring half a line out left the Volga's covered: audit/loc/e5/ring/).
+  // A spot of the first ring that is free stays the name's spot: the second ring changes only what had none. FREE means clear of EVERY river drawn, not only its
+  // own (riversNear): across another river the name reads as that one's. Where no spot is, the least costly, in cartography's order for a label (the feature it
+  // names, then how far from it, then lesser features): the bird never; the fewest of its own river's points; a spot of the second ring no farther from its own
+  // river than one line past the first ring's room; the fewest of the other rivers' points.
+  const NAME_LINE = 24;          // one line of a name's lettering on the map, at the marks' scale (a one-line name's rise and drop: 12 + 12 at 1280 x 720)
   function riverPin(f, R, p, onIt, sub) {
     const saved = Object.assign({}, cam), A = S.capFit && S.capFit.fit;
     if (A) aim(A.c, A.H, A.rx, A.ry); else aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2, view.gy);
-    const s = project(p), me = project(unit(bird.lon, bird.lat)), pts = [];
-    if (s) for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (q && Math.abs(q[0] - s[0]) < 600 && Math.abs(q[1] - s[1]) < 300) pts.push(q); }
+    const s = project(p), me = project(unit(bird.lon, bird.lat)), pts = [], oth = [];          // pts: the river's own points near the spot; oth: the other rivers' as drawn
+    if (s) {
+      const near = (q) => !!q && Math.abs(q[0] - s[0]) < 600 && Math.abs(q[1] - s[1]) < 300;
+      for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (near(q)) pts.push(q); }
+      for (const l of riversNear(p, 1400 / cam.rho, R.line)) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (near(q)) oth.push(q); }
+    }
     ownName = true;
     let box; try { box = plateBox(null, R.say, 'sea', sub || null, true); } finally { ownName = false; }
     const bb = me ? birdBox(me) : null;
     Object.assign(cam, saved);
     if (!s) return f;
-    const pad = 8 * view.mk, top = 4, bottom = view.h - view.deck - 4, side = LIT_HALF * view.mk + pad + box.half, level = (box.rise - box.drop) / 2;
-    const hi = -(LIT_HALF * view.mk + pad / 2 + box.drop), lo = LIT_HALF * view.mk + pad / 2 + box.rise;          // a corner's: the letters clear of the point over it or under it
-    let spots = [[side, level], [-side, level], [0, -NEAR * view.mk - box.down], [0, NEAR * view.mk + box.up], [side, hi], [-side, hi], [side, lo], [-side, lo]];
+    const pad = 8 * view.mk, top = 4, bottom = view.h - view.deck - 4, level = (box.rise - box.drop) / 2;
     const away = ([dx, dy]) => (me ? -(dx * (me[0] - s[0]) + dy * (me[1] - s[1])) / Math.hypot(dx, dy) : 0);
-    spots.sort((a, b) => away(b) - away(a));
-    if (onIt && bb) {          // round the bird's box, as besideAt and underY stand a name by the bird
-      const bx = bb.x - s[0], sd = bb.half + BESIDE_GAP * view.mk + box.half, mid = bb.y - s[1] + (box.rise - box.drop) / 2, up = Math.min(bb.y - bb.up, s[1] - birdLift() - ZZZ_TOP) - box.down - 1 - s[1];
-      spots = [[0, UNDER_GAP * view.mk + box.up], [bx + sd, mid], [bx - sd, mid], [0, up], [bx + sd, bb.y - bb.up - s[1] - box.drop], [bx - sd, bb.y - bb.up - s[1] - box.drop], [bx + sd, bb.y + bb.down - s[1] + box.rise], [bx - sd, bb.y + bb.down - s[1] + box.rise]];
-    }
+    // the eight spots with e px more room between the name and what it stands by (the point, or the bird's box): out from it at each side, over, under, at each corner
+    const ring = (e) => {
+      if (onIt && bb) {          // round the bird's box, as besideAt and underY stand a name by the bird
+        const bx = bb.x - s[0], sd = bb.half + BESIDE_GAP * view.mk + e + box.half, mid = bb.y - s[1] + (box.rise - box.drop) / 2, up = Math.min(bb.y - bb.up, s[1] - birdLift() - ZZZ_TOP) - box.down - 1 - e - s[1];
+        const hi = bb.y - bb.up - s[1] - box.drop - e, lo = bb.y + bb.down - s[1] + box.rise + e;
+        return [[0, UNDER_GAP * view.mk + e + box.up], [bx + sd, mid], [bx - sd, mid], [0, up], [bx + sd, hi], [bx - sd, hi], [bx + sd, lo], [bx - sd, lo]];
+      }
+      const side = LIT_HALF * view.mk + pad + e + box.half, hi = -(LIT_HALF * view.mk + pad / 2 + e + box.drop), lo = LIT_HALF * view.mk + pad / 2 + e + box.rise;          // a corner's: the letters clear of the point over it or under it
+      return [[side, level], [-side, level], [0, -NEAR * view.mk - e - box.down], [0, NEAR * view.mk + e + box.up], [side, hi], [-side, hi], [side, lo], [-side, lo]].sort((a, b) => away(b) - away(a));
+    };
+    const spots = ring(0).concat(ring(NAME_LINE * view.mk));          // the second ring one line of a name farther out, tried after the whole first
     const room = (x, y) => x - box.half >= 3.5 && x + box.half <= view.w - 3.5 && y - box.rise >= top && y + box.drop <= bottom && !(x + box.half > view.w - 70 * view.ui - pad && y - box.rise < 66 * view.ui + pad);
-    const covers = (x, y) => pts.filter((q) => Math.abs(q[0] - x) < box.half + pad && q[1] > y - box.rise - pad && q[1] < y + box.drop + pad).length + (bb && Math.abs(bb.x - x) < bb.half + box.half && y - box.rise < bb.y + bb.down && y + box.drop > bb.y - bb.up ? 1e6 : 0);
+    const hit = (P, x, y) => P.filter((q) => Math.abs(q[0] - x) < box.half + pad && q[1] > y - box.rise - pad && q[1] < y + box.drop + pad).length;
+    const reach = (LIT_HALF + 8 + NAME_LINE) * view.mk, far = (x, y) => !pts.some((q) => Math.hypot(Math.max(x - box.half - q[0], 0, q[0] - x - box.half), Math.max(y - box.rise - q[1], 0, q[1] - y - box.drop)) <= reach);
+    // the cost of a spot, in cartography's order: the bird never; its own river; a spot of the second ring farther from its own river than one line past the
+    // first ring's room (a corner of it can stand well off the line: the Mississippi's from Chicago, 64 px at 1280 x 720, rather than 21 over a thin river);
+    // the other rivers
+    const covers = (x, y, i) => (bb && Math.abs(bb.x - x) < bb.half + box.half && y - box.rise < bb.y + bb.down && y + box.drop > bb.y - bb.up ? 1e12 : 0) + hit(pts, x, y) * 1e8 + (i >= 8 && far(x, y) ? 1e6 : 0) + hit(oth, x, y);
     let at = null, least = Infinity;
-    for (const [dx, dy] of spots) if (room(s[0] + dx, s[1] + dy)) { const n = covers(s[0] + dx, s[1] + dy); if (n < least) { least = n; at = [dx, dy]; } }          // the first free one in that order, else the least covered
+    spots.forEach(([dx, dy], i) => { if (room(s[0] + dx, s[1] + dy)) { const n = covers(s[0] + dx, s[1] + dy, i); if (n < least) { least = n; at = [dx, dy]; } } });          // the first free one in that order, else the least costly
     if (at) f.pin = at;
     return f;
   }
@@ -7866,26 +7908,36 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         // A RIVER'S NAME, by its nearest point to the landing (s), as E3's riverPin stands it on the map: eight spots round the point (its four sides and its four
         // corners) clear of the lit line, the side away from the landing's dot first (the game's rule for an answer's name: away from the line to it); landed ON
         // the river (the dot on that point), away from where the flight came in. The first spot free of other names and the rim with no point of the river or of
-        // the round's flight under its letters, else the least covered. The order is set when the name is placed anew and kept while it is held.
+        // the round's flight under its letters, else the least covered. The order is set when the name is placed anew and kept while it is held. Where none of the
+        // eight is free of the river: the same eight once more, one line of the name farther out, as riverPin's second ring (the Mississippi from Chicago: 33 to
+        // 69 of its points under "Mississippi River" at every window, every spot of the first ring taken by the river or by another name). Free of every river
+        // drawn, as riverPin's: where none is, the least costly in riverPin's order (its own river and the flight, a spot of the second ring off its river, the
+        // other rivers).
         const pad = 4 * view.mk, w = LIT_HALF * view.mk + pad, L = S.legs && S.legs[a.i], land = L ? project(L.land) : null, pts = [];
         const nearS = (r) => !!r && Math.abs(r[0] - s[0]) < 600 && Math.abs(r[1] - s[1]) < 300;
         let me = land;
+        const own = [];          // the river's own points (pts: with the flight's)
         if (L) {
           const fl = L.pts.map((u) => project(u[0]));
           for (const r of fl) if (nearS(r)) pts.push(r);          // the flight's own line: a name across it reads as on it
           if (land && Math.hypot(land[0] - s[0], land[1] - s[1]) < 14 * view.ui) for (let k = fl.length - 1; k >= 0; k--) if (fl[k] && Math.hypot(fl[k][0] - s[0], fl[k][1] - s[1]) > 40 * view.ui) { me = fl[k]; break; }
         }
         if (!held || !a.ord) {
-          const away = ([dx, dy]) => (me ? -(dx * (me[0] - s[0]) + dy * (me[1] - s[1])) / Math.hypot(dx, dy) : 0), side = w + half, up = w + 9 * q;
-          a.ord = [[side, 0], [-side, 0], [0, -up], [0, up], [side, -up], [-side, -up], [side, up], [-side, up]].sort((u, v) => away(v) - away(u));
+          const away = ([dx, dy]) => (me ? -(dx * (me[0] - s[0]) + dy * (me[1] - s[1])) / Math.hypot(dx, dy) : 0);
+          const ring = (e) => { const side = w + e + half, up = w + e + 9 * q; return [[side, 0], [-side, 0], [0, -up], [0, up], [side, -up], [-side, -up], [side, up], [-side, up]].sort((u, v) => away(v) - away(u)); };
+          a.ord = ring(0).concat(ring(18 * q));          // the second ring one line of the name farther out (18 q: a name's room up and down), as riverPin's
         }
         spots = a.ord;
-        for (const l of a.line.lines) for (let i = 0; i < l.length; i += 2) { const r = project(unit(l[i] / 100, l[i + 1] / 100)); if (nearS(r)) pts.push(r); }
+        for (const l of a.line.lines) for (let i = 0; i < l.length; i += 2) { const r = project(unit(l[i] / 100, l[i + 1] / 100)); if (nearS(r)) { pts.push(r); own.push(r); } }
+        const oth = [];          // the other rivers as drawn (riversNear), read only while the name is placed anew: a name held keeps its spot
+        if (keep === undefined) for (const l of riversNear(a.p, 1400 / cam.rho, a.line)) for (let i = 0; i < l.length; i += 2) { const r = project(unit(l[i] / 100, l[i + 1] / 100)); if (nearS(r)) oth.push(r); }
+        const hit = (P, x, y) => P.filter((r) => Math.abs(r[0] - x) < half + pad && Math.abs(r[1] - y) < 9 * q + pad).length, reach = w + 18 * q;
+        const far = (x, y) => !own.some((r) => Math.hypot(Math.max(x - half - r[0], 0, r[0] - x - half), Math.max(y - 9 * q - r[1], 0, r[1] - y - 9 * q)) <= reach);
         let least = Infinity;
         for (const i of keep !== undefined ? [keep] : spots.keys()) {
           const x = s[0] + spots[i][0], y = s[1] + spots[i][1];
           if (!free(x, y)) continue;
-          const n = pts.filter((r) => Math.abs(r[0] - x) < half + pad && Math.abs(r[1] - y) < 9 * q + pad).length;
+          const n = hit(pts, x, y) * 1e8 + (i >= 8 && far(x, y) ? 1e6 : 0) + hit(oth, x, y);          // riverPin's order: its own river and the round's flight, a second ring's spot off its river, the other rivers
           if (n < least) { least = n; at = [x, y]; a.spot = i; if (!n) break; }
         }
       } else for (const i of keep !== undefined ? [keep] : spots.keys()) {
