@@ -1224,7 +1224,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // each, judged by its SHAPE, never by its category. A line's lines come in the two forms a country's outline has, in hundredths of a degree: lines (fine:
   // the judge's, within 0.77 km of the full line) and lo (coarse: for drawing from high up). The live page has none yet: tools/assemble.py leaves the file out
   // until rivers go live, so every use finds an empty list.
-  const PLACES = D.places ? (() => { const sf = unpack(D.places.F), sc = unpack(D.places.C); return D.places.places.map((pl) => Object.assign(pl, { lines: take(sf, pl.f.map((x) => x[1])), lo: take(sc, pl.c.map((x) => x[1])) })); })() : [];
+  const PLACE_S = D.places ? { f: unpack(D.places.F), c: unpack(D.places.C) } : null;
+  const PLACES = PLACE_S ? D.places.places.map((pl) => Object.assign(pl, { lines: take(PLACE_S.f, pl.f.map((x) => x[1])), lo: take(PLACE_S.c, pl.c.map((x) => x[1])) })) : [];
+  // THE LARGE RIVERS, drawn beside the asked ones and never asked (the player's pick of 2026-12-05 on the third rivers trial, "And the large rivers": Natural Earth
+  // 1:50m's rivers of rank 1 to 4, as in the picture "Always drawn" was picked from; tools/build_places.py leaves out a line that is an asked river again)
+  const MORE = PLACE_S && D.places.more ? { lines: take(PLACE_S.f, D.places.more.map((x) => x[0])), lo: take(PLACE_S.c, D.places.more.map((x) => x[1])) } : { lines: [], lo: [] };
   D.seas.forEach((s, k) => { s.rings = take(streams.S, s.s); s.k = k; });
   for (const c of PLAY) { c.play = true; c.flag = null; if (c.a2) loadFlag(c); }
   // A water's point is where it is named and where "shown the way" leads, so it must be somewhere
@@ -1828,9 +1832,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const RIVER_W = 2.4, RIVER_LEAST = 0.2;
   let riverKey = -1;
   function drawRivers(L) {
-    const list = PLACES.filter((q) => q.category === 'river');
-    if (riverKey !== list.length) {
-      riverKey = list.length;
+    const list = PLACES.filter((q) => q.category === 'river').concat([MORE]), key = list.length + ':' + MORE.lines.length;
+    if (riverKey !== key) {
+      riverKey = key;
       LOD.forEach((M, j) => {
         if (M.riv) { gl.deleteVertexArray(M.riv.vao); gl.deleteBuffer(M.riv.buf); M.riv = null; }
         const segs = [];
@@ -3634,13 +3638,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // (tripCaps), else the view the bird stands in; then it rides with the map as a pin's name does (f.pin). AFTER A CORRECT LANDING (onIt): the same rule round the
   // bird, which stands on the river (the name under the bird lay across the Danube at Budapest): under the bird first (the game's seat for a name by the bird),
   // then beside it, over it, its corners; the trial they flew stood the name beside the bird on its side clearer of the river.
-  function riverPin(f, R, p, onIt) {
+  function riverPin(f, R, p, onIt, sub) {
     const saved = Object.assign({}, cam), A = S.capFit && S.capFit.fit;
     if (A) aim(A.c, A.H, A.rx, A.ry); else aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2, view.gy);
     const s = project(p), me = project(unit(bird.lon, bird.lat)), pts = [];
     if (s) for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (q && Math.abs(q[0] - s[0]) < 600 && Math.abs(q[1] - s[1]) < 300) pts.push(q); }
     ownName = true;
-    let box; try { box = plateBox(null, R.name, 'sea', null, true); } finally { ownName = false; }
+    let box; try { box = plateBox(null, R.say, 'sea', sub || null, true); } finally { ownName = false; }
     const bb = me ? birdBox(me) : null;
     Object.assign(cam, saved);
     if (!s) return f;
@@ -4088,7 +4092,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The correct location, where one is shown: a round's answer; in Study the postcard's, once the way is shown.
   function lookAnswer() {
     const T = S.trip;
-    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
+    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
     const t = S.game === 'study' && S.tickets[0];
     if (t && t.shown) { const it = t.it; return { name: isPoint(it) ? pointName(it) : it.c.name, p: pointOf(it), area: !isPoint(it), c: it.c, mark: it.kind === 'y' ? 8.5 : 11.5, sea: it.kind === 's' }; }
     return null;
@@ -5159,7 +5163,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // A LINE's round (a river): its line judges it (lineJudge, lineGoal) and km is its band. p, lon, lat: one point of the line (the middle point of its
   // longest line) where something needs a single point. hard: the location's own row once it has one (S1, not yet), until then the row hardRow gives a
   // location it knows nothing of.
-  const lineAsk = (kind, L) => { const l = L.lines.reduce((a, b) => (b.length > a.length ? b : a)), m = 2 * Math.floor(l.length / 4), lon = l[m] / 100, lat = l[m + 1] / 100; return { kind, shape: 'line', line: L, km: L.km, hard: L.hard || [100, 50], p: unit(lon, lat), lon, lat, name: L.name }; };
+  const lineAsk = (kind, L) => { const l = L.lines.reduce((a, b) => (b.length > a.length ? b : a)), m = 2 * Math.floor(l.length / 4), lon = l[m] / 100, lat = l[m + 1] / 100; return { kind, shape: 'line', line: L, km: L.km, hard: L.hard || [100, 50], p: unit(lon, lat), lon, lat, name: L.name, say: L.say || L.name }; };
   // A ROUND'S IDENTITY (E1 of the new locations): a line's round (a river) has no country; it is known by its record's id ("river:nile"),
   // every other round by its country's id, as until now. A round's row of results names its country and flag's code, '' for a line's round,
   // which carries its record's id instead (the save reads the round back by it: savedAsk, rankedRound). Its look is E3's and E2's.
@@ -5706,7 +5710,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const area = areaRound(R), part = partMax(T, R);
     // a line's round (a river): "On the Nile" when the landing is on it, "97 km from the Nile" when not (the words of the rivers trial
     // the player flew; "the" from the line's record)
-    const where = R.line ? (r.right ? 'On ' : exactKm(r.d) + ' from ') + (R.line.the ? 'the ' : '') + R.name :
+    const where = R.line ? (r.right ? 'On ' : exactKm(r.d) + ' from ') + (R.line.the ? 'the ' : '') + R.say :
                   area && r.right ? 'In ' + the(R.name) : r.tier === 'spot' ? 'On ' + R.name : exactKm(r.d) + ' from ' + (area ? the(R.name) : R.name);
     return '<div class="where"><span class="tick ' + r.tier + '">' + TICK[r.tier] + '</span> ' + esc(where) + '</div><div class="plus ' + (r.right ? 'right' : 'wrong') + '">' + num(r.pts) + '<small>/' + num(roundWorth(T, R)) + '</small></div>' +
       '<div class="parts"><span>Accuracy <b>' + num(r.closeness) + '</b>/' + num(accMax(T, R)) + '</span>' +
@@ -5870,15 +5874,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         if (form.row) { how = AREA; row = true; } else if (form.stack) { how = form.stack; S.capFit.own = form.stack.box; } else if (right) { how = UNDER; at = p; } else how = AREA;
       }
     }
-    // A RIVER ASKED (E3; its lettering and seat are the second rivers trial's, which the player flew, until their button on the trial page: OPUS-LOCATIONS.md
-    // section 9, CHOICE 3): the name in water's lettering, as Study names a delivered sea: by the bird after a correct landing; after an incorrect one by the
-    // river's nearest point; never across the river (riverPin). Nothing under it yet: a note for a stretch of another name (the Blue Nile, asked
-    // the Nile) is CHOICE 5, and the record does not yet say which of a stretch's names to show (audit/loc/e3/PLAN-E3.md).
+    // A RIVER ASKED (E3; the player's picks of 2026-12-05 on the third rivers trial): the name in water's lettering ("White italics, as built"), as said
+    // ("Rhine River", "River Thames": their note), as Study names a delivered sea: by the bird after a correct landing; after an incorrect one by the river's
+    // nearest point; never across the river (riverPin). Under it nothing ("Nothing, as built"), but on a stretch of another name its own name ("Its name":
+    // "Blue Nile", asked the Nile), where a sea's "Acceptable" stands.
+    const note = lineRound && right && scored.part && !scored.part[2] ? scored.part[3] : null;          // a stretch of another name (the Blue Nile, asked the Nile): its own name
     if (lineRound) { how = OVER; at = right ? p : T.reveal.to; }
-    const named = lineRound ? label(null, R.name, at, 'sea', GROUND, null, how) : label(R.c, R.name, at, 'name', GROUND, sub, how);
+    const named = lineRound ? label(null, R.say, at, 'sea', GROUND, note, how) : label(R.c, R.name, at, 'name', GROUND, sub, how);
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
-    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right); else pinSide(named, R.c, R.name, R.p, 'name', sub, (T.reveal.cap ? 11.5 : 8.5) * view.mk);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
+    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c, R.name, R.p, 'name', sub, (T.reveal.cap ? 11.5 : 8.5) * view.mk);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
     T.after = S.t + Math.max(1.2, (!countryRound && !lineRound ? away : caps.secs === null ? lookAt(R.p) : caps.secs) + 0.3);          // a country asked: the view rests (tripCaps), or goes to the answer and comes back
   }
   // The line from where you came down to the answer, and the circle that counted. A country has neither: anywhere in it
@@ -6193,7 +6198,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // stands it after an incorrect landing, in water's lettering, never across the river (placeNames); the river is lit while its row is picked (drawLit).
     // Until then a river's row was drawn as a city's: a white dot at the middle of its longest line, the name under it.
     const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1]) : null));
-    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line, i }));
+    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line, i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
     atlas.from = from; atlas.to = [lon, clamp(lat, -45, 60)]; atlas.k = 0; atlas.secs = 0; S.tour = null; atlas.lon = from[0]; atlas.lat = from[1]; atlas.spin = 0; atlas.idle = 0;
@@ -9533,7 +9538,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     tqSpotsFit(); tqLine(); tqClueFit(); measure();
   }
 
-  window.birdsEye = { trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
+  window.birdsEye = { MORE, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
     idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
