@@ -3746,10 +3746,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // LIT_LEAST of its width on the ground. Traced as a country's bold border is (drawOutlines): a point nearer than 1 px to the last is left out, and only
   // when the view has moved.
   const LIT_W = 5, LIT_EDGE = 3, LIT_LEAST = 0.45, LIT_HALF = (LIT_W + LIT_EDGE) / 2;
+  // On a results globe (Flight stats, the day's card) the river of the row picked is lit the same way, while that row is picked (the third check, row 2).
   function drawLit() {
-    const T = S.trip, v = T && T.reveal, R = v && v.line ? T.rounds[T.i] : null;
-    if (!R || !R.line || S.mode !== 'fly' || !T.wait || veil <= 0) return;
-    const key = [cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h].join();
+    const T = S.trip, over = S.mode === 'over' && !!T && !!S.legs && S.focus !== null && S.focus >= 0;
+    const v = over ? S.overLit || (S.overLit = {}) : T && T.reveal, R = over ? T.rounds[S.focus] : v && v.line ? T.rounds[T.i] : null;
+    if (!R || !R.line || (!over && (S.mode !== 'fly' || !T.wait)) || veil <= 0) return;
+    const key = [over ? S.focus : -1, cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h].join();
     if (v.litKey !== key) {
       v.litKey = key; v.lit = new Path2D();
       const near2 = view.mk ** 2;
@@ -3764,7 +3766,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
     }
     const z = Math.max(LIT_LEAST, Math.min(1, view.H0 / cam.H));
-    ctx.save(); ctx.globalAlpha = veil; ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.save(); ctx.globalAlpha = veil * (over ? 1 - S.blend : 1); ctx.lineJoin = ctx.lineCap = 'round';          // on a results globe it comes and goes with the names
     ctx.strokeStyle = INK; ctx.lineWidth = (LIT_W * z + LIT_EDGE) * view.mk; ctx.stroke(v.lit);
     ctx.strokeStyle = PAPER; ctx.lineWidth = LIT_W * z * view.mk; ctx.stroke(v.lit);
     ctx.restore();
@@ -6186,14 +6188,19 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     keys.left = keys.right = keys.up = keys.down = keys.flap = false; pull.at = null;
     fx.length = 0;
     // the answers, named in ink: an answer is never red, the dot where you came down wears the verdict
-    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: r.p, name: r.name, city: r.kind !== 'country' && r.kind !== 'flag', i }));
+    // A RIVER'S ROW (the third check on the Console's credits, 2026-12-04, row 2): a river is a line, as a country is an area (the player's rule for a country,
+    // carried to a line in E3), so its answer is no spot: no city's dot and no middle. Its name stands by the river's nearest point to the landing, where E3
+    // stands it after an incorrect landing, in water's lettering, never across the river (placeNames); the river is lit while its row is picked (drawLit).
+    // Until then a river's row was drawn as a city's: a white dot at the middle of its longest line, the name under it.
+    const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1]) : null));
+    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line, i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
     atlas.from = from; atlas.to = [lon, clamp(lat, -45, 60)]; atlas.k = 0; atlas.secs = 0; S.tour = null; atlas.lon = from[0]; atlas.lat = from[1]; atlas.spin = 0; atlas.idle = 0;
     // The flight of every round that has one (a round left with its clue showing has none, nor has a trip saved before
     // flights were kept). The globe shows the last round flown; the others are picked on the card.
-    S.legs = null; S.focus = null; S.rowOn = undefined;
-    const legs = T.results.map((r, i) => !r.path ? null : { from: unit(r.from[0], r.from[1]), to: unit(...(r.goal || goalOf(T.rounds[i], r.from[0], r.from[1]))), land: unit(r.land[0], r.land[1]), ans: r.p, point: T.rounds[i].kind !== 'country' && T.rounds[i].kind !== 'flag', pts: r.path.map((q) => [unit(q[0], q[1]), q[2]]), tier: r.tier, right: r.right });
+    S.legs = null; S.focus = null; S.rowOn = undefined; S.overLit = null;
+    const legs = T.results.map((r, i) => !r.path ? null : { from: unit(r.from[0], r.from[1]), to: unit(...(r.goal || goalOf(T.rounds[i], r.from[0], r.from[1]))), land: unit(r.land[0], r.land[1]), ans: foot[i] || r.p, point: !T.rounds[i].line && T.rounds[i].kind !== 'country' && T.rounds[i].kind !== 'flag', pts: r.path.map((q) => [unit(q[0], q[1]), q[2]]), tier: r.tier, right: r.right });
     if (legs.some(Boolean)) S.legs = legs; else atlasNames = atlasNames.slice(-12);          // no flights kept: the last twelve answers, on a globe that holds still
     if (T.endless) endlessEnd(); else dayCard(T);
     $('console').hidden = true;
@@ -7838,7 +7845,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const todo = [];
     hoverBox = null;
     for (const a of atlasNames) {
-      const s = project(a.p);
+      const s = a.p ? project(a.p) : null;          // a river's row with no landing has no spot
       if (paint) a.at = a.box = null;          // at: where the name stands as drawn, and half its width (for the tests); box: its room, painted or not (the pointer on it: pointed)
       if (S.replay && S.mode === 'over' && (a.seq > reached() || (!a.lost && arrived && arrived.j === a.seq))) { a.spot = undefined; continue; }          // named when the line reaches it; while the label over its stop stands, its name waits
       if (!s || dot(a.p, cam.n) < cam.cos0 + 0.08 || (rounds && a.i !== S.focus)) { a.spot = undefined; continue; }          // round the back, too close to the rim to read, or not the round picked
@@ -7847,10 +7854,36 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if ('letterSpacing' in ctx) ctx.letterSpacing = a.water && !a.lost ? STYLE.sea.track : '0.05em';          // as it will be drawn: else the width is whatever was drawn last
       const half = ctx.measureText(name).width / 2 + 4;
       const free = (x, y) => rimIn({ x, y, half, up: 9 * q, down: 9 * q }) > 0.15 && !boxes.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < (b.tall || 15 * q));
-      const spots = a.city ? [[0, -14 * q], [0, 14 * q], [half + 8, 0], [-half - 8, 0]] : [[0, 0], [0, -16 * q], [0, 16 * q], [half + 10, 0], [-half - 10, 0], [0, -30 * q], [0, 30 * q]];
+      let spots = a.city ? [[0, -14 * q], [0, 14 * q], [half + 8, 0], [-half - 8, 0]] : [[0, 0], [0, -16 * q], [0, 16 * q], [half + 10, 0], [-half - 10, 0], [0, -30 * q], [0, 30 * q]];
       const keep = !held ? undefined : a.fix !== undefined ? a.fix : a.spot;
       let at = null;
-      for (const i of keep !== undefined ? [keep] : spots.keys()) {
+      if (a.line) {
+        // A RIVER'S NAME, by its nearest point to the landing (s), as E3's riverPin stands it on the map: eight spots round the point (its four sides and its four
+        // corners) clear of the lit line, the side away from the landing's dot first (the game's rule for an answer's name: away from the line to it); landed ON
+        // the river (the dot on that point), away from where the flight came in. The first spot free of other names and the rim with no point of the river or of
+        // the round's flight under its letters, else the least covered. The order is set when the name is placed anew and kept while it is held.
+        const pad = 4 * view.mk, w = LIT_HALF * view.mk + pad, L = S.legs && S.legs[a.i], land = L ? project(L.land) : null, pts = [];
+        const nearS = (r) => !!r && Math.abs(r[0] - s[0]) < 600 && Math.abs(r[1] - s[1]) < 300;
+        let me = land;
+        if (L) {
+          const fl = L.pts.map((u) => project(u[0]));
+          for (const r of fl) if (nearS(r)) pts.push(r);          // the flight's own line: a name across it reads as on it
+          if (land && Math.hypot(land[0] - s[0], land[1] - s[1]) < 14 * view.ui) for (let k = fl.length - 1; k >= 0; k--) if (fl[k] && Math.hypot(fl[k][0] - s[0], fl[k][1] - s[1]) > 40 * view.ui) { me = fl[k]; break; }
+        }
+        if (!held || !a.ord) {
+          const away = ([dx, dy]) => (me ? -(dx * (me[0] - s[0]) + dy * (me[1] - s[1])) / Math.hypot(dx, dy) : 0), side = w + half, up = w + 9 * q;
+          a.ord = [[side, 0], [-side, 0], [0, -up], [0, up], [side, -up], [-side, -up], [side, up], [-side, up]].sort((u, v) => away(v) - away(u));
+        }
+        spots = a.ord;
+        for (const l of a.line.lines) for (let i = 0; i < l.length; i += 2) { const r = project(unit(l[i] / 100, l[i + 1] / 100)); if (nearS(r)) pts.push(r); }
+        let least = Infinity;
+        for (const i of keep !== undefined ? [keep] : spots.keys()) {
+          const x = s[0] + spots[i][0], y = s[1] + spots[i][1];
+          if (!free(x, y)) continue;
+          const n = pts.filter((r) => Math.abs(r[0] - x) < half + pad && Math.abs(r[1] - y) < 9 * q + pad).length;
+          if (n < least) { least = n; at = [x, y]; a.spot = i; if (!n) break; }
+        }
+      } else for (const i of keep !== undefined ? [keep] : spots.keys()) {
         if (free(s[0] + spots[i][0], s[1] + spots[i][1])) { at = [s[0] + spots[i][0], s[1] + spots[i][1]]; a.spot = i; break; }
       }
       if (!at) { if (!held) a.spot = undefined; continue; }
@@ -7878,7 +7911,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // (the player, of a correct landing on Havana: "wondering why havana wasn't green"). The name stands by that dot
       // with no line of its own to it.
       const L = rounds && a.city && S.legs[a.i], came = L && project(L.land), onIt = !!came && Math.hypot(came[0] - s[0], came[1] - s[1]) < 14 * view.ui;
-      if (!away && (at[0] !== s[0] || at[1] !== s[1]) && !onIt) {
+      if (!away && (at[0] !== s[0] || at[1] !== s[1]) && !onIt && !a.line) {          // a river's name stands by its line: no tie
         ctx.strokeStyle = INK; ctx.lineWidth = view.ui;
         ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(at[0] - Math.sign(at[0] - s[0]) * half * 0.6, at[1] - Math.sign(at[1] - s[1]) * 6 * view.ui); ctx.stroke();
         ctx.beginPath(); ctx.arc(s[0], s[1], 2 * view.ui, 0, 7); ctx.fillStyle = INK; ctx.fill();
