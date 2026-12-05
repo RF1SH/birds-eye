@@ -3563,7 +3563,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // With secs = GROUND it stays while the bird is on the ground, and fades once it takes off.
   // With `until`, it stays for as long as that holds (the place you were shown, until its postcard is delivered).
   function label(c, str, p, cls, secs, sub, dy, until) {          // p: a spot on the globe, or a function that says where on the screen it is now (a capital beside another: capSpot)
-    const hold = secs === GROUND || !!until, seek = dy === ONIT, spot0 = typeof p === 'function' ? p : () => project(p);
+    const hold = secs === GROUND || !!until, seek = dy === ONIT, spot0 = typeof p === 'function' ? p : () => project(f.along || p);          // along: a river's name slid along its river (riverPin)
     let below = false;        // by a pin: under it, when the bird is above it. Chosen while the bird is on the ground.
     const f = animate(hold ? 1e9 : secs, (k) => { ownName = secs === GROUND; try { paint(k); } finally { ownName = false; } }, true);
     function paint(k) {
@@ -3667,13 +3667,20 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // names, then how far from it, then lesser features): the bird never; the fewest of its own river's points; a spot of the second ring no farther from its own
   // river than one line past the first ring's room; the fewest of the other rivers' points.
   const NAME_LINE = 24;          // one line of a name's lettering on the map, at the marks' scale (a one-line name's rise and drop: 12 + 12 at 1280 x 720)
+  // a river's own points (as drawn) a name may slide to: farther than 8 px from its nearest point s and no farther than `wide`, nearest first, 8 px apart, 40 at most
+  function slidAlong(pts, s, wide) {
+    const out = [];
+    for (const [q] of pts.map((q) => [q, Math.hypot(q[0] - s[0], q[1] - s[1])]).filter(([, d]) => d >= 8 && d <= wide).sort((a, b) => a[1] - b[1]))
+      if (out.length < 40 && out.every((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) >= 8)) out.push(q);
+    return out;
+  }
   function riverPin(f, R, p, onIt, sub) {
     const saved = Object.assign({}, cam), A = S.capFit && S.capFit.fit;
     if (A) aim(A.c, A.H, A.rx, A.ry); else aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2, view.gy);
     const s = project(p), me = project(unit(bird.lon, bird.lat)), pts = [], oth = [];          // pts: the river's own points near the spot; oth: the other rivers' as drawn
     if (s) {
       const near = (q) => !!q && Math.abs(q[0] - s[0]) < 600 && Math.abs(q[1] - s[1]) < 300;
-      for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (near(q)) pts.push(q); }
+      for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const u = unit(l[i] / 100, l[i + 1] / 100), q = project(u); if (near(q)) { q.u = u; pts.push(q); } }
       for (const l of riversNear(p, 1400 / cam.rho, R.line)) for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (near(q)) oth.push(q); }
     }
     ownName = true;
@@ -3701,9 +3708,18 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // first ring's room (a corner of it can stand well off the line: the Mississippi's from Chicago, 64 px at 1280 x 720, rather than 21 over a thin river);
     // the other rivers
     const covers = (x, y, i) => (bb && Math.abs(bb.x - x) < bb.half + box.half && y - box.rise < bb.y + bb.down && y + box.drop > bb.y - bb.up ? 1e12 : 0) + hit(pts, x, y) * 1e8 + (i >= 8 && far(x, y) ? 1e6 : 0) + hit(oth, x, y);
-    let at = null, least = Infinity;
+    let at = null, least = Infinity, along = null;
     spots.forEach(([dx, dy], i) => { if (room(s[0] + dx, s[1] + dy)) { const n = covers(s[0] + dx, s[1] + dy, i); if (n < least) { least = n; at = [dx, dy]; } } });          // the first free one in that order, else the least costly
+    // ALONG THE RIVER, after an INCORRECT landing where neither ring has a spot clear of every river (cartography's along-the-line candidates): the first ring round
+    // each of the river's own points within two name widths of its nearest point, nearest first, each spot on the side away from the landing (the names of where
+    // you came down stand on the bird's side: a slid spot there met "United States" by the bird from Chicago, and the name was pushed onto another river). Taken
+    // only where it is CLEAR of every river: a spot that is only less covered stood the Mississippi's name from Chicago 118 px from the river's point (40 before), still
+    // across another, at 1280 x 720 (audit/loc/seat/). The name rides with that point (f.along). After a correct landing it stays by the bird (E3).
+    const inBox = (x, y) => (q) => Math.abs(q[0] - x) < box.half + pad && q[1] > y - box.rise - pad && q[1] < y + box.drop + pad;          // as hit counts, but stops at the first point
+    const clearAt = (x, y) => !(bb && Math.abs(bb.x - x) < bb.half + box.half && y - box.rise < bb.y + bb.down && y + box.drop > bb.y - bb.up) && !pts.some(inBox(x, y)) && !oth.some(inBox(x, y));          // covers(x, y, 0) === 0
+    if (least > 0 && !onIt && me) find: for (const q of slidAlong(pts, s, 4 * box.half)) for (const [dx, dy] of ring(0)) { const x = q[0] + dx, y = q[1] + dy; if (away([x - s[0], y - s[1]]) >= 0 && room(x, y) && clearAt(x, y)) { at = [dx, dy]; along = q.u; break find; } }
     if (at) f.pin = at;
+    if (along) f.along = f.at = along;
     return f;
   }
   // A name by a pin stands on the pin's far side from the bird: under the pin when the bird is above it, so it is never
