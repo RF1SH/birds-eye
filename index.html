@@ -6036,8 +6036,26 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const entry = (R) => ({ kind: R.kind, c: R.c, x: R.city || null, lv: logit(landedBy(R) / 1000) });
       rankedPool = [PLAY.map((c) => entry(areaAsk('country', c))), PLAY.filter(flagClue).map((c) => entry(areaAsk('flag', c))), PLAY.filter(capClue).map((c) => entry(pointAsk('capital', c))),
         PLAY.filter(capFlagClue).map((c) => entry(pointAsk('capflag', c))), KNOWN.map((x) => entry(cityAsk(x)))];
+      // A RIVER (S3; OPUS-LOCATIONS.md section 21): a pool of its own, each river by its own [p, x] (lv as a country's), keyed by its id where a country's is
+      // its id; cs: the countries it runs through (RANKED_BLOCK). None on a page without the places (nothing changes there).
+      const rivers = PLACES.filter((L) => L.category === 'river' && L.hard).map((L) => ({ kind: 'river', c: { id: L.id }, L, cs: L.countries || [], lv: logit(lineAsk('river', L).hard[0] / 1000) }));
+      if (rivers.length) rankedPool.push(rivers);
     }
     return rankedPool;
+  }
+  // HOW OFTEN EACH KIND COMES (S3; the player's pick by button, 2026-12-05 21:12 EST, "By list size", over "Every category alike" and "A third of rounds", each
+  // measured over 300 runs, check-4-out/q9_mix.py): a kind added after the five comes in proportion to the number of its locations, against every location of
+  // the five together; the five share the rest alike, as they always did (one draw, as before: with no rivers the deal is today's). (Weighed by size, the five
+  // would also have changed among themselves, cities about 1 round more in 20: not on the button, so not done.) RANKED_BLOCK: a river and the countries it runs
+  // through are not both asked in one run (the player's pick the same minute, "Never both": Day Trip's rule, the Nile and Egypt never share a day).
+  const RANKED_BLOCK = true;
+  function rankedKind(pool) {
+    const five = pool.slice(0, 5), more = pool.slice(5), n5 = five.reduce((a, q) => a + q.length, 0);
+    let t = Math.random() * (n5 + more.reduce((a, q) => a + q.length, 0));
+    if (t < n5) return five[Math.floor(t / n5 * 5)];
+    t -= n5;
+    for (const q of more) if ((t -= q.length) < 0) return q;
+    return five[0];
   }
   function endlessRound(n) {
     const T = S.trip, last = T.rounds[n - 1], pool = rankedRounds(), level = rankedLevel(n), game = save.games, asked = save.asked;
@@ -6047,15 +6065,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const take = (e) => {
       T.used.add(e.c.id); asked[e.c.id] = game;
       if (e.x) T.used.add(cityKey(e));
+      if (e.L) { if (RANKED_BLOCK) for (const id of e.cs) T.used.add(id); return lineAsk('river', e.L); }
       return e.x ? cityAsk(e.x) : e.kind === 'country' || e.kind === 'flag' ? areaAsk(e.kind, e.c) : pointAsk(e.kind, e.c);
     };
-    const free = (e) => !T.used.has(e.c.id) && !(last && last.c === e.c) && !(e.x && T.used.has(cityKey(e)));
+    const free = (e) => !T.used.has(e.c.id) && !(last && last.c === e.c) && !(e.x && T.used.has(cityKey(e))) && !(RANKED_BLOCK && e.L && e.cs.some((id) => T.used.has(id)));
     const draw = (fit) => {
       const waited = fit.map((e) => [asked[e.c.id] || -99, Math.random(), e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);          // the longest waiting first, those alike in any order
       return take(waited[Math.floor(Math.random() * Math.min(RANKED_NEAR, waited.length))][2]);
     };
     for (let tries = 0; tries < 30; tries++) {          // nothing rested near the level in this kind: another kind
-      const fit = pool[Math.floor(Math.random() * pool.length)].filter((e) => free(e) && off(e) <= RANKED_TOL && rested(e));
+      const fit = rankedKind(pool).filter((e) => free(e) && off(e) <= RANKED_TOL && rested(e));
       if (fit.length >= 3) return draw(fit);
     }
     // No kind has three rested rounds near the level (a player on a fourth game in a row: the best known countries are
