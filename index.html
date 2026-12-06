@@ -4844,6 +4844,48 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         for (let i = Math.max(0, Math.floor(x0 / FINE)); i <= Math.min(fcols - 1, Math.floor(x1 / FINE)); i++) if (inked[j * fcols + i]) return true;
       return false;
     };
+    // A RIVER YOU STAND BY (within its reach, 58 km of its line: the landing that counts as on it in Day Trip) is named on the map, in the lettering of a sea's
+    // name here, by the river near the bird (the player's pick by button of 2026-12-05 from four forms, the bird by Luxor: "Name on the map", over a row "On the
+    // Nile" on the card, the card naming the river, and nothing; the card stays the country's). Laid after the capital and the cities, so none of them moves,
+    // and before the names round about, which keep clear of it: round the bird, as below. Of two rivers within reach, the nearer. A river with no spot goes
+    // unnamed, as a city with no room does.
+    {
+      const R = PLACES.filter((q) => q.category === 'river').map((q) => [q, nearestOf(q.lines, 100, bird.lon, bird.lat, true).km]).filter(([q, km]) => km <= q.km).sort((x, y) => x[1] - y[1]).map(([q]) => q)[0];
+      if (R) {
+        const px = Math.round(small * 1.1), label = R.say;
+        ctx.font = 'italic 600 ' + px + 'px ' + DISPLAY;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0.03em';
+        ctx.textBaseline = 'middle';
+        const ink = ctx.measureText(label), w = ink.width, up = ink.actualBoundingBoxAscent, down = ink.actualBoundingBoxDescent;
+        const trace = (lines, out) => { for (const l of lines) { let last = null; for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (q && last) { const n = Math.max(1, Math.ceil(Math.hypot(q[0] - last[0], q[1] - last[1]) / 4)); for (let m = 1; m <= n; m++) out.push([last[0] + (q[0] - last[0]) * m / n, last[1] + (q[1] - last[1]) * m / n]); } else if (q) out.push(q); last = q; } } return out; };
+        const own = trace(R.lines, []).filter((q) => q[0] > -60 && q[0] < view.w + 60 && q[1] > -60 && q[1] < bottom + 60), oth = trace(riversNear(unit(bird.lon, bird.lat), 2000 / cam.rho, R), []);
+        const me = project(unit(bird.lon, bird.lat)), pad = 5 * k, gap = 10 * k;
+        const inb = (b) => (q) => q[0] > b.x0 - pad && q[0] < b.x1 + pad && q[1] > b.y0 - pad && q[1] < b.y1 + pad;
+        // ROUND THE BIRD, Day Trip's rule for the name of the river you stand on (riverPin, a correct landing; the trial the player flew): under the bird first,
+        // then beside it, over it, its four corners; the same eight once more one line of a name farther out. A spot has room where no name, dot, card, edge or
+        // river's line is under it, its own river's or another's (Day Trip's "free": on the Euphrates' line by Baghdad, "Tigris River" read as the Euphrates'
+        // name); of those, the first off the bold border, else the first. None: the river goes unnamed. (Until this, slid along the river: in a crowded view
+        // the name went 200 px down the Mississippi from a bird in Iowa.)
+        let best = null;
+        if (body) {
+          const cx = (body.x0 + body.x1) / 2, cy = (body.y0 + body.y1) / 2, ring = (e) => {
+            const sd = (body.x1 - body.x0) / 2 + gap + e + w / 2, dn = body.y1 + gap + e + up, hi = body.y0 - gap - e - down;
+            return [[cx, dn], [cx + sd, cy], [cx - sd, cy], [cx, hi], [cx + sd, hi], [cx - sd, hi], [cx + sd, dn], [cx - sd, dn]];
+          };
+          ring(0).concat(ring(NAME_LINE * k)).forEach(([x, y], i) => {
+            const b = { x0: x - w / 2 - 4, x1: x + w / 2 + 4, y0: y - up - 3, y1: y + down + 3 };
+            if (named(b, 20) || own.some(inb(b)) || oth.some(inb(b))) return;
+            const o = { b, x, y, border: onBorder(x - w / 2, y - up, x + w / 2, y + down) };
+            o.cost = (o.border ? 100 : 0) + i;
+            if (!best || o.cost < best.cost) best = o;
+          });
+          if (best) best.strict = !best.border;
+        }
+        const spot = best && unproject(best.x, best.y);
+        if (spot) { boxes.push(best.b); L.near.push({ name: label, p: unit(spot[0], spot[1]), small: px, water: true, track: '0.03em', river: true }); }          // (a river with no free spot goes unnamed)
+        L.river = { name: label, b: best && best.b, strict: !!best && best.strict, border: best ? best.border : null, bird: me && best ? Math.round(Math.hypot(Math.max(best.b.x0 - me[0], 0, me[0] - best.b.x1), Math.max(best.b.y0 - me[1], 0, me[1] - best.b.y1))) : null };          // for the tests
+      }
+    }
     const laid = [];          // every name round about as it is laid: its box, its spot, its letters' reach
     const nearCos = Math.cos(NEAR_DOT_KM / R_KM);
     for (const { t, s, dot: own } of tinies) {
