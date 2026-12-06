@@ -1012,7 +1012,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
             <span class="mode-stat" id="kept" hidden></span><button class="go" id="go" type="button">Take off</button>
             <button id="study-what" type="button" aria-expanded="false" aria-controls="study-pick"><span id="study-says"></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 5 L7 9.5 L11.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div id="study-pick" hidden>
-              <div class="checks" id="kinds" role="group" aria-label="Locations"><button type="button" data-k="c">Countries</button><button type="button" data-k="k">Capitals</button><button type="button" data-k="y">Cities</button><button type="button" data-k="f">Flags</button><button type="button" data-k="s">Seas</button></div>
+              <div class="checks" id="kinds" role="group" aria-label="Locations"><button type="button" data-k="c">Countries</button><button type="button" data-k="k">Capitals</button><button type="button" data-k="y">Cities</button><button type="button" data-k="f">Flags</button><button type="button" data-k="s">Seas</button><button type="button" data-k="r">Rivers</button></div>
               <div class="regions" id="where" role="group" aria-label="Where"><button type="button" data-r="World">World</button><button type="button" data-r="Africa">Africa</button><button type="button" data-r="Americas">Americas</button><button type="button" data-r="Asia">Asia</button><button type="button" data-r="Europe">Europe</button><button type="button" data-r="Oceania">Oceania</button></div>
               <p class="aside" id="known" hidden></p>
             </div>
@@ -2148,12 +2148,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A postcard's SHAPE, as a round's (shapeOf; OPUS-LOCATIONS.md section 8): a country, and the country of a flag, is an AREA; a capital and a
   // city are POINTS (isPoint); a water is a SOFT area, its edge a border zone (seaEdge). How a delivery is judged follows the shape alone.
-  const ITEM_SHAPE = { c: 'area', f: 'area', k: 'point', y: 'point', s: 'soft' };
+  const ITEM_SHAPE = { c: 'area', f: 'area', k: 'point', y: 'point', s: 'soft', r: 'line' };          // r: a river, a LINE (lineJudge's rule: within its km, 58, of the line)
   const itemShape = (it) => it.shape || ITEM_SHAPE[it.kind];
   function reaches(it, lon, lat) {
     const c = it.c;
     // a water: from another water, up to EDGE km over the line counts (seaEdge says how well); from land, only 30 km offshore
     if (itemShape(it) === 'soft') return seaEdge(it, lon, lat) >= 0;
+    if (itemShape(it) === 'line') return nearestOf(c.lines, 100, lon, lat, true).km <= c.km;          // a river: Day Trip's and Ranked's rule (lineJudge)
     // A capital's postcard must come down inside the capital's circle, whatever country that is (as in Day Trip and
     // Ranked; until 2026-11-15 only in the capital's own country or at sea, or within 15 km)
     if (isPoint(it)) return kmBetween(lon, lat, ...pointLL(it)) <= pointKm(it);
@@ -2212,7 +2213,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const LATELY = 8, FEW = 0.6, FEW_FROM = 4;
   const FLOWN = 300;          // rows kept of how Study postcards were flown (deliver)
   const KEY = 'birds-eye-world-1';
-  const KINDS = ['c', 'k', 'y', 'f', 's'], KINDS_1 = ['c', 'k', 'f', 's'], REGIONS = ['World', 'Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
+  // r: rivers, only on a page that has them (data/places.json, put in when rivers go live)
+  const KINDS = ['c', 'k', 'y', 'f', 's'].concat(PLACES.some((q) => q.category === 'river') ? ['r'] : []), KINDS_1 = ['c', 'k', 'f', 's'], REGIONS = ['World', 'Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
   // asked, games: Ranked's turns. games counts the Ranked games begun; asked holds, for a country, the game it was last asked in
   // told: how often a wrong landing has said why speed and energy use have an X (n, in the tutorial and the real games together), and the real games that have said it (day, ranked)
   const save = { mem: {}, lately: [], flown: [], best: 0, sound: true, study: { kinds: KINDS.slice(), known: KINDS.slice(), where: ['World'] }, trips: {}, trivia: {}, endless: 0, skill: null, visited: false, asked: {}, games: 0, told: { n: 0 } };
@@ -2302,6 +2304,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (flagClue(c)) ITEMS.push({ key: 'f:' + c.id, kind: 'f', c });     // no flag postcard while a flag is disputed, nor for a flag two countries fly
   });
   for (const w of WATERS) ITEMS.push({ key: 's:' + w.id, kind: 's', c: w });
+  // Study's rivers (OPUS-LOCATIONS.md S4; only on a page that has them): a postcard each, by the river's name with its mark (riverClue). c: the river's
+  // record (its regions, its countries); R: its round as Day Trip and Ranked ask it (lineAsk), for the parts a delivery shares with them (riverPin, drawLit).
+  // b: how hard it is for someone never asked, from its own row (p of 1,000), as a city's.
+  for (const L of PLACES) if (L.category === 'river') { const q = Math.min(999, Math.max(1, (L.hard || [100])[0])) / 1000; ITEMS.push({ key: 'r:' + L.id, kind: 'r', c: L, get R() { return L.study || (L.study = lineAsk('river', L)); }, b: +Math.log((1 - q) / q).toFixed(2) }); }          // R when first needed: lineAsk stands further down
   // Study's cities (the player's plan of 2026-11-10: "Later, as a new letter type"; built 2026-12-02): every city Ranked or a Day Trip's
   // round 5 asks (D.known, D.five: the names players know), a postcard each, by the city's name alone. c: its country (the regions, the
   // cooldown and the wait for the country are the country's, as a capital's are). b: how hard it is for someone never asked, from p.
@@ -2326,12 +2332,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the countries in an order written by hand in the first build, a capital and a flag at their COUNTRY's spot:
   // Brasília, Abuja and Astana were among the first 25 capitals (8, 4 and 2 plays in 100 land them), Copenhagen the 136th.
   {
-    const landed = (it) => (it.kind === 'y' ? it.landed : (D.hard[it.key] || [0])[0]), at = new Map(), seaAt = new Map((D.seaOrder || []).map((id, i) => [id, i]));
-    for (const k of 'ckfy') ITEMS.filter((it) => it.kind === k).sort((a, b) => landed(b) - landed(a)).forEach((it, i) => at.set(it, i));
+    const landed = (it) => (it.kind === 'y' ? it.landed : it.kind === 'r' ? (it.c.hard || [0])[0] : (D.hard[it.key] || [0])[0]), at = new Map(), seaAt = new Map((D.seaOrder || []).map((id, i) => [id, i]));
+    for (const k of 'ckfyr') ITEMS.filter((it) => it.kind === k).sort((a, b) => landed(b) - landed(a)).forEach((it, i) => at.set(it, i));
     for (const it of ITEMS) if (it.kind === 's') at.set(it, seaAt.has(it.c.id) ? seaAt.get(it.c.id) : 1e3);
-    const turn = { c: 0, k: 1, f: 2, y: 3, s: 4 };
+    const turn = { c: 0, k: 1, f: 2, y: 3, r: 4, s: 5 };
     ITEMS.sort((a, b) => ((a.kind === 's') - (b.kind === 's')) || (at.get(a) - at.get(b)) || (turn[a.kind] - turn[b.kind]));
   }
+  const RIVER_CS = new Map(PLACES.filter((L) => L.category === 'river').map((L) => [L.id, L.countries || []]));
   const memOf = (it) => save.mem[it.key] || (save.mem[it.key] = { box: 0, due: 0, seen: 0, last: 0, s: 0, d: 0 });
 
   // ---------- what a player knows before being asked (STUDY-PLAN.md, part A) ----------
@@ -2371,7 +2378,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const pointLL = (it) => (it.kind === 'y' ? [it.city.lon, it.city.lat] : [it.c.cap[1], it.c.cap[2]]);
   const pointName = (it) => (it.kind === 'y' ? it.city.name : it.c.cap[0]);
   const pointKm = (it) => (it.kind === 'y' ? CIRCLE_KM : capKm(it.c));          // a city's circle: Day Trip's and Ranked's (ringKm)
-  const pointOf = (it) => (isPoint(it) ? unit(...pointLL(it)) : it.c.u);
+  const pointOf = (it) => (isPoint(it) ? unit(...pointLL(it)) : it.R ? it.R.p : it.c.u);          // a river: the middle of its longest line (lineAsk)
 
   // Variety first: a country that was just asked (in any form: its place, capital or flag) stays
   // away until COOLDOWN other postcards have gone by. What comes next is dealt from four piles, by the
@@ -2409,10 +2416,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // player's 300 postcards (tests/sequence.py's player on 12 seeds: over 15, the test's limit, on 7; without cities on 2, the most 16).
     const { kinds, where } = save.study, withPlaces = kinds.includes('c'), withCaps = kinds.includes('k');
     const chosen = (it) => kinds.includes(it.kind) && (where.includes('World') || it.c.rg.some((r) => where.includes(r)));
-    const ready = (it) => it.kind === 'c' || (it.kind === 'y' && it.before ? memOf(it.before).box >= 2 : it.kind === 'y' && withCaps && it.c.capItem ? memOf(it.c.capItem).box >= 2 : !withPlaces || (it.kind === 's' ? metPlaces >= 6 : memOf(it.c.where).box >= 2));
+    // a river waits until a country it flows through can be found (OPUS-LOCATIONS.md S4: as a city waits for its country's capital)
+    const ready = (it) => it.kind === 'c' || (it.kind === 'r' ? !withPlaces || it.c.countries.some((id) => byId.has(id) && memOf(byId.get(id).where).box >= 2) : it.kind === 'y' && it.before ? memOf(it.before).box >= 2 : it.kind === 'y' && withCaps && it.c.capItem ? memOf(it.c.capItem).box >= 2 : !withPlaces || (it.kind === 's' ? metPlaces >= 6 : memOf(it.c.where).box >= 2));
     const all = ITEMS.filter((it) => chosen(it) && ready(it));
     const recent = S.history.slice(-COOLDOWN);
-    const rested = (it) => !recent.includes(it.c.id) && !S.tickets.some((t) => t.it.c.id === it.c.id);
+    // a river rests with the countries it flows through, and they with it: the Nile does not come right after Egypt (Day Trip's and Ranked's rule that one
+    // game never asks a river and a country it flows through, as Study's spacing)
+    const idsOf = (it) => (it.kind === 'r' ? [it.c.id].concat(it.c.countries) : [it.c.id]), was = new Set(recent.concat(S.tickets.map((t) => t.it.c.id)).flatMap((id) => [id].concat(RIVER_CS.get(id) || [])));
+    const rested = (it) => idsOf(it).every((id) => !was.has(id));
     let pool = all.filter(rested);
     if (!pool.length) pool = all.filter((it) => it.c.id !== S.history[S.history.length - 1]);
     // THE MIX (the player's pick of 2026-11-26, "Build it into the game", from numbers flown on a copy of their own
@@ -2450,7 +2461,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const next = (kind, n) => { const list = unmet.filter(kind).slice(0, n); return list.length ? list[Math.floor(Math.random() * list.length)] : null; };
       // S.saw: country -> its turn (the count of new countries handed out by which it may come) * 1e4 + the order it was named in
       const saw = unmet.filter((it) => it.kind === 'c').slice(0, SAW_REACH).filter((it) => S.saw.has(it.c.id) && Math.floor(S.saw.get(it.c.id) / 1e4) <= S.newC);
-      const place = (saw.length ? saw.reduce((a, b) => (S.saw.get(a.c.id) <= S.saw.get(b.c.id) ? a : b)) : null) || next((it) => it.kind === 'c', NEXT), more = next((it) => it.kind === 'k' || it.kind === 'f' || it.kind === 'y', NEXT),
+      const place = (saw.length ? saw.reduce((a, b) => (S.saw.get(a.c.id) <= S.saw.get(b.c.id) ? a : b)) : null) || next((it) => it.kind === 'c', NEXT), more = next((it) => it.kind === 'k' || it.kind === 'f' || it.kind === 'y' || it.kind === 'r', NEXT),
         water = next((it) => it.kind === 's', NEXT_SEA);
       S.turn = (S.turn + 1) % 4;
       return (S.turn === 1 ? more : S.turn === 3 ? water || more : place) || place || more || water;
@@ -3403,7 +3414,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const marks = capMarks(capsNow(), r).concat(own ? [own] : []);
     const x0 = r[0] + clamp(clamp(r[0], 4 + box.half, view.w - box.half - 4) - r[0], -box.half, box.half);
     // a river asked, lit (E3): a side is free only clear of the lit river (litPoints, in the view the camera is in); none clear: as before (besideBird)
-    const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' && T.rounds[T.i] && T.rounds[T.i].line ? litPoints(T.reveal, T.rounds[T.i]) : [], h = LIT_HALF * view.mk;
+    const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' && T.rounds[T.i] && T.rounds[T.i].line ? litPoints(T.reveal, T.rounds[T.i]) : S.game === 'study' && S.mode === 'fly' && S.studyLit ? litPoints(S.studyLit, S.studyLit.R) : [], h = LIT_HALF * view.mk;
     const offLit = (xx, yy) => !lit.some((p) => Math.abs(p[0] - xx) < box.half + h && p[1] > yy - box.up - h && p[1] < yy + box.down + h);
     // and, a river asked, never wholly on another country: some of it on the country you came down in, or on water alone (the player's rule for a label; the
     // far side alone put Pakistan's flag and name wholly on India from Lahore, Vietnam's on China from Hanoi). A country asked keeps its own rule (asked, above).
@@ -3479,8 +3490,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         // Belgium, right under Belgium's own name (seen on the first real screen of it looked at; PLAN 46: "one rule" for
         // Day Trip, Ranked and "shown the way"). The shown country's flag and name find their spot after this name, in
         // every view (liveSpot), so there is no room of theirs to keep off here (own is null).
-        const tv = S.trip && S.trip.reveal, way = S.game === 'study' ? S.tickets.find((t) => t.shown && t.it.kind === 'c' && !t.it.c.water && !t.it.c.tiny && t.it.c !== c) : null;
-        const asked = tv && tv.area && !tv.right ? S.trip.rounds[S.trip.i].c : way ? way.it.c : null, q = asked ? project(way ? asked.u : tv.to) : tv && tv.line && !tv.right ? project(tv.to) : null;          // a river asked (E3): away from its nearest point, where its name stands (a line has no land to keep off)
+        const tv = S.trip && S.trip.reveal, way = S.game === 'study' ? S.tickets.find((t) => t.shown && ((t.it.kind === 'c' && !t.it.c.water && !t.it.c.tiny && t.it.c !== c) || (t.it.kind === 'r' && t.foot))) : null;
+        const asked = tv && tv.area && !tv.right ? S.trip.rounds[S.trip.i].c : way && way.it.kind === 'c' ? way.it.c : null, q = asked ? project(way ? asked.u : tv.to) : tv && tv.line && !tv.right ? project(tv.to) : way ? project(way.foot) : null;          // a river shown the way: away from its point shown, as a river asked          // a river asked (E3): away from its nearest point, where its name stands (a line has no land to keep off)
         let set = false;
         if (q) {
           // Three of the bird's four sides, the most away first (never the one that faces the country most); on a side the
@@ -3827,9 +3838,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const LIT_W = 5, LIT_EDGE = 3, LIT_LEAST = 0.45, LIT_HALF = (LIT_W + LIT_EDGE) / 2;
   // On a results globe (Flight stats, the day's card) the river of the row picked is lit the same way, while that row is picked (the third check, row 2).
   function drawLit() {
-    const T = S.trip, over = S.mode === 'over' && !!T && !!S.legs && S.focus !== null && S.focus >= 0;
-    const v = over ? S.overLit || (S.overLit = {}) : T && T.reveal, R = over ? T.rounds[S.focus] : v && v.line ? T.rounds[T.i] : null;
-    if (!R || !R.line || (!over && (S.mode !== 'fly' || !T.wait)) || veil <= 0) return;
+    const sl = S.game === 'study' && S.mode === 'fly' && S.studyLit ? (S.studyLit.keep() ? S.studyLit : (S.studyLit = null)) : null;          // Study: a river delivered, or shown the way
+    const T = S.trip, over = !sl && S.mode === 'over' && !!T && !!S.legs && S.focus !== null && S.focus >= 0;
+    const v = sl || (over ? S.overLit || (S.overLit = {}) : T && T.reveal), R = sl ? sl.R : over ? T.rounds[S.focus] : v && v.line ? T.rounds[T.i] : null;
+    if (!R || !R.line || (!sl && !over && (S.mode !== 'fly' || !T.wait)) || veil <= 0) return;
     const key = [over ? S.focus : -1, cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h].join();
     if (v.litKey !== key) {
       v.litKey = key; v.lit = new Path2D();
@@ -3944,6 +3956,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       line.appendChild(document.createTextNode(it.city.name));
       addr.appendChild(line);
       node.setAttribute('aria-label', 'City: ' + it.city.name);
+    } else if (it.kind === 'r') {          // a river: its mark and its name, as its clue in Day Trip and Ranked (riverClue)
+      const line = document.createElement('span');
+      line.innerHTML = riverClue(it.R);
+      addr.appendChild(line);
+      node.setAttribute('aria-label', 'River: ' + it.R.name);
     } else {
       // a water with two names, "Sea of Japan (East Sea)": the other name smaller, on the same line
       const two = it.kind === 's' && it.c.name.match(/^(.*) \((.*)\)$/);
@@ -3975,8 +3992,20 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     '<circle cx="18" cy="20" r="11"/><circle cx="18" cy="20" r="8" stroke-width=".9"/>' +
     [10, 17, 24, 31].map((y) => '<path d="M30 ' + y + ' q3.2 -3 6.4 0 t6.4 0 t6.4 0 t6.4 0"/>').join('') +
     '<path d="M13.6 20.4l3.1 3.1 5.7-6.5" stroke-width="2"/></g></svg>';
-  const target = (t) => (isPoint(t.it) ? { lon: pointLL(t.it)[0], lat: pointLL(t.it)[1] } : { lon: t.it.c.lx, lat: t.it.c.ly });
+  const target = (t) => (isPoint(t.it) ? { lon: pointLL(t.it)[0], lat: pointLL(t.it)[1] } : t.it.R ? { lon: t.it.R.lon, lat: t.it.R.lat } : { lon: t.it.c.lx, lat: t.it.c.ly });          // a river: a point of its line (lineAsk)
   function pointOut(t) {
+    // A RIVER SHOWN THE WAY (the third incorrect landing, or "I don't know"): lit as a found river is until its postcard is delivered (shownName), the view
+    // out to the whole river and back as after an incorrect landing on a river asked (tripCaps: lookTo, or lookAt for a short river), its name by its
+    // nearest point to the bird (riverPin), the ring there
+    if (t.it.kind === 'r') {
+      t.foot = lineFoot(t.it.c.lines, 100, bird.lon, bird.lat);
+      ring(t.foot, 14 / view.mk + 96, 14 / view.mk, PAPER, 3, 0.9);
+      sfx.show();
+      const own = fitFor({ pts: linePts(t.it.c), noMe: true });
+      if (own && own.H > heightFor(0.5)) lookTo(own); else lookAt(t.foot);
+      shownName(t);
+      return;
+    }
     const c = t.it.c, p = pointOf(t.it), here = () => S.mode === 'fly' && S.tickets.includes(t);
     if (!c.water && !c.tiny && !isPoint(t.it)) flash(c, 3, 1.8);
     const r = c.water || c.tiny || isPoint(t.it) ? 14 : clamp(c.r * cam.pxRad / R_KM, 14, 90);
@@ -3990,6 +4019,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function shownName(t) {
     const c = t.it.c, p = pointOf(t.it), here = () => S.mode === 'fly' && S.tickets.includes(t);
     if (t.label) t.label.secs = 0;
+    if (t.it.kind === 'r') {          // a river: lit, and its name by the point shown, until its postcard is delivered (also for a flight carried on)
+      t.foot = t.foot || lineFoot(c.lines, 100, bird.lon, bird.lat);
+      S.studyLit = { R: t.it.R, keep: () => S.tickets.includes(t) };
+      t.label = riverPin(label(null, t.it.R.say, t.foot, 'sea', 0, null, OVER, here), t.it.R, t.foot, false, null);
+      return;
+    }
     if (isPoint(t.it)) t.label = label(c, pointName(t.it), p, 'name', 0, c.name, OVER, here);
     // a country: on it, never beside it (liveSpot), and with the bold border for as long as its name stands, until its
     // postcard is delivered (the player, by button from a picture of Belgium shown the way with and without it: "Add
@@ -4192,6 +4227,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const T = S.trip;
     if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
     const t = S.game === 'study' && S.tickets[0];
+    if (t && t.shown && t.it.kind === 'r') return { name: t.it.R.say, p: t.foot, area: false, c: null, mark: LIT_HALF, sea: true };          // a river: as a river asked (E3)
     if (t && t.shown) { const it = t.it; return { name: isPoint(it) ? pointName(it) : it.c.name, p: pointOf(it), area: !isPoint(it), c: it.c, mark: it.kind === 'y' ? 8.5 : 11.5, sea: it.kind === 's' }; }
     return null;
   }
@@ -6468,7 +6504,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // Easy the first time; the right country for a capital before finding the city, or a water landed
     // in its border zone, is Hard; any wrong
     // landing, or being shown the way, is Again, and it comes back later this flight.
-    const edge = it.kind === 's' && seaEdge(it, lon, lat) === 1;      // in the border zone between two waters
+    // a river: the stretch it was delivered on; one of another name (the Blue Nile, asked the Nile) counts with its own name as the note, graded as a
+    // sea's border zone is (OPUS-LOCATIONS.md, STUDY: the built model of "arguable = correct, with a note")
+    const part = it.kind === 'r' ? c.parts[c.f[nearestOf(c.lines, 100, lon, lat, true).k][0]] : null, note = part && !part[2] ? part[3] : null;
+    const edge = (it.kind === 's' && seaEdge(it, lon, lat) === 1) || !!note;      // in the border zone between two waters; a river's stretch of another name
     // A new one found straight away that the game had named under the bird minutes before: Good, not Easy (Easy means
     // "known already" and sends it away for two weeks; this one was only just seen), and no word on what the player
     // knew beforehand.
@@ -6489,7 +6528,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     S.energy = Math.min(TANK, S.energy + gain);
     S.gain = 1;
     S.last = c.id;
-    S.log.set(it.key, { it, shown: t.shown, isNew: t.isNew, p: it.kind === 's' ? p : null });
+    S.log.set(it.key, { it, shown: t.shown, isNew: t.isNew, p: it.kind === 's' || it.kind === 'r' ? p : null });
 
     S.tickets.splice(S.tickets.indexOf(t), 1);
     t.node.insertAdjacentHTML('beforeend', POSTMARK);
@@ -6508,6 +6547,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       ring(city, 10, spot ? 26 : 16, INK, 2.5, 0.5);          // the rings start at the symbol's own edge (10: its half width) and just outside it, so they never cross the symbol that stands there from the landing on
       if (spot) ring(city, 12, 44, PAPER, 3, 0.7);
       S.drops[S.drops.length - 1].hold = Math.max(LOOK, lookAt(city));
+    } else if (it.kind === 'r') {
+      // A RIVER (OPUS-LOCATIONS.md S4; the model: Day Trip's correct landing on a river, E3, the player's picks of 2026-12-03 and 12-05): the whole river
+      // lit as built (drawLit) while the bird stands there, the view's rest on the whole river and the bird (tripCaps's own form), its name in water's
+      // lettering by the bird, a stretch of another name's own name under it (riverPin)
+      S.drops.push({ p, t: S.t });
+      const fact = showLandFact(c), f = fitFor({ pts: linePts(c) }, fact);
+      if (f) restAt(f); else S.capFit = null;
+      S.studyLit = { R: it.R, keep: () => bird.down };
+      riverPin(label(null, it.R.say, p, 'sea', GROUND, note, OVER), it.R, p, true, note);
+      ring(p, 4, 22, INK, 2.5, 0.45);
     } else if (c.water) {
       S.drops.push({ p, t: S.t });
       const fact = showLandFact(c);
@@ -6613,7 +6662,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     S.mode = 'over'; atlas.zoom = 1;
     S.landedAt = performance.now();
     S.energy = 0;
-    S.look = null; S.capAt = null; S.capAlso = null; S.capMore = []; S.capFit = null;
+    S.look = null; S.capAt = null; S.capAlso = null; S.capMore = []; S.capFit = null; S.studyLit = null;
     stage.classList.remove('flying');
     stage.classList.add('atlas');
     keys.left = keys.right = keys.up = keys.down = keys.flap = false; pull.at = null;
@@ -6631,17 +6680,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     atlasNames = [];
     let sx = 0, sy = 0, sz = 0;
     for (const rec of S.log.values()) {
-      const c = rec.it.c;
-      if (seen.has(c.name)) continue;
-      seen.add(c.name);
-      const p = rec.p || c.u;
-      atlasNames.push({ c, p, helped: rec.shown, water: !!c.water });
+      const c = rec.it.c, rv = rec.it.kind === 'r';
+      if (seen.has(rv ? c.id : c.name)) continue;
+      seen.add(rv ? c.id : c.name);
+      const p = rec.p || pointOf(rec.it);
+      atlasNames.push(rv ? { c: null, line: c, p, name: rec.it.R.say, helped: rec.shown, water: true } : { c, p, helped: rec.shown, water: !!c.water });          // a river: as on a round's results globe (its record, its name as said)
       sx += p[0]; sy += p[1]; sz += p[2];
     }
     if (lost) {
       const p = pointOf(lost);
-      atlasNames = atlasNames.filter((a) => a.c !== lost.c);
-      atlasNames.unshift({ c: lost.c, p, lost: true, water: !!lost.c.water, name: isPoint(lost) ? pointName(lost) : lost.c.name, city: isPoint(lost) });
+      atlasNames = atlasNames.filter((a) => a.c !== lost.c && a.line !== lost.c);
+      atlasNames.unshift(lost.kind === 'r' ? { c: null, line: lost.c, p, lost: true, water: true, name: lost.R.say, city: false } : { c: lost.c, p, lost: true, water: !!lost.c.water, name: isPoint(lost) ? pointName(lost) : lost.c.name, city: isPoint(lost) });
       sx += p[0]; sy += p[1]; sz += p[2];
     }
     for (const d of S.drops) { sx += d.p[0] * 0.2; sy += d.p[1] * 0.2; sz += d.p[2] * 0.2; }
@@ -7187,13 +7236,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const onScreen = (s, m) => s && s[0] > m && s[0] < view.w - m && s[1] > m && s[1] < view.h - view.deck - m;
   function beacon() {
     const t = S.tickets[0];
-    if (S.mode !== 'fly' || !t || !t.shown || isPoint(t.it) || t.it.c.tiny) return null;
+    if (S.mode !== 'fly' || !t || !t.shown || isPoint(t.it) || t.it.c.tiny || t.it.kind === 'r') return null;          // a river shown: it is lit
     return t.it.c.water || onScreen(project(t.it.c.u), 34 * view.mk) ? t.it.c : null;
   }
   function drawRoute() {
     const t = S.tickets[0];
     if (!t || !(t.shown || (t.warm && isPoint(t.it)))) return;     // shown the way, or in the right country for a capital
-    const me = unit(bird.lon, bird.lat), p = pointOf(t.it), capital = isPoint(t.it);          // capital: a point, a city too
+    const me = unit(bird.lon, bird.lat), p = t.it.kind === 'r' ? t.foot : pointOf(t.it), capital = isPoint(t.it);          // capital: a point, a city too; a river: the point shown
     if (capital) { reach(p, pointKm(t.it), 1); arc(me, p, PAPER, 4.5 * view.mk); arc(me, p, INK, 2 * view.mk, [6 * view.mk, 6 * view.mk]); }
     const s = project(p), pulse = 1 + 0.15 * Math.sin(S.t * 6);
     if (onScreen(s, 34 * view.mk)) {
@@ -7626,7 +7675,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // country is named at the country's middle, which is no stop of the flight.
     const recs = [...S.log.values()], off = S.began ? 1 : 0;
     for (const a of atlasNames) { a.seq = a.lost ? n : -1; a.capSeq = -1; }
-    recs.forEach((rec, i) => { const a = atlasNames.find((x) => x.c === rec.it.c && !x.lost); if (a && a.seq < 0) { a.seq = i + off; if (isPoint(rec.it)) a.capSeq = i + off; } });
+    recs.forEach((rec, i) => { const a = atlasNames.find((x) => (x.c === rec.it.c || x.line === rec.it.c) && !x.lost); if (a && a.seq < 0) { a.seq = i + off; if (isPoint(rec.it)) a.capSeq = i + off; } });
     for (const a of atlasNames) if (a.seq < 0) a.seq = n;
     for (const d of S.drops) { const i = recs.findIndex((rec) => isPoint(rec.it) && pointName(rec.it) === d.city); d.seq = i < 0 ? n : i + off; }
     const caps = recs.map((rec, i) => (isPoint(rec.it) ? { j: i + off, c: rec.it.c, name: pointName(rec.it), p: pointOf(rec.it) } : null)).filter(Boolean);
@@ -8364,6 +8413,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // above moves, steadyCard). While they are open the home globe shows where Study asks. (The player's picks of 2026-11-20, PLAN
   // 75; until then Study had a tab. The panel: their pick of 2026-12-02, PLAN, THE WHOLE LIST 5.) The panel's categories stand
   // in two columns, the first filled before the second: half of them, rounded up, in each.
+  for (const b of [...document.querySelectorAll('#kinds button')]) if (!KINDS.includes(b.dataset.k)) b.remove();          // Rivers, on a page with no rivers
   $('kinds').style.gridTemplateRows = 'repeat(' + Math.ceil($('kinds').children.length / 2) + ', auto)';
   const studyShut = () => { studyOpen = false; $('study-pick').hidden = true; $('study-what').setAttribute('aria-expanded', 'false'); showWhere(); };
   $('study-what').addEventListener('click', () => {
@@ -8374,7 +8424,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', String(save.study.kinds.includes(b.dataset.k)));
     for (const b of document.querySelectorAll('#where button[data-r]')) b.setAttribute('aria-pressed', String(save.study.where.includes(b.dataset.r)));
     // what Study asks, as one line: "Everything in the world", "Countries and capitals of Africa and Asia"
-    const names = { c: 'countries', k: 'capitals', y: 'cities', f: 'flags', s: 'seas' }, list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+    const names = { c: 'countries', k: 'capitals', y: 'cities', f: 'flags', s: 'seas', r: 'rivers' }, list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
     const says = (save.study.kinds.length === KINDS.length ? 'everything in ' : list(save.study.kinds.map((k) => names[k])) + ' of ') + (save.study.where.includes('World') ? 'the world' : list(save.study.where.map((r) => (r === 'Americas' ? 'the Americas' : r))));
     $('study-says').textContent = says[0].toUpperCase() + says.slice(1);
   }
