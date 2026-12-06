@@ -8579,6 +8579,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   };
   // answer 3's other landings, each wrong: two in the answer's country, one elsewhere in its region, one at sea
   const FAQ_ELSE = [['Hamburg', 9.99, 53.55, 9, -6], ['Munich', 11.58, 48.14, 9, -6], ['Paris', 2.35, 48.86, 6, -6], ['North Sea', 4.0, 55.5, -9, 17, 'end']];
+  const FAQ_RIVER = [['Luxor', 32.64, 25.69, 9, 17], ['Kharga', 30.55, 25.44, 9, -6], ['Red Sea', 35.2, 25.0, -9, 17, 'end']];          // the river's entry: on the Nile, off it inland in Egypt (Hurghada's point lies at sea on the game's coast), off it at sea (each label whole under the graph's top line, clear of the lines)
   // Answer 8: three Ranked flights over the same fifty legs, by Ranked's own rules. The legs are those of one Ranked game, in
   // km (flown once on the built page with a set seed, `audit/fq16.py`: Saudi Arabia, Chile, Nottingham, Tokyo ...). A flight
   // spends the cheapest flight of each leg and `over` more, and every `wrongEvery`th landing is wrong; with less left than
@@ -8623,6 +8624,19 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       return faqCap('A capital or a city', 'in this example ' + R.name + ', maximum ' + most + ' accuracy points') + G.svg('Accuracy points by the distance from ' + R.name) +
         faqKey([['line', 'in ' + the(R.c.name)], ['line dash', 'elsewhere in ' + R.c.rg[0]], ['line dots', 'at sea or on another continent']]) +
         '<p>For a capital or a city, land within ' + CIRCLE_KM + ' km of that location for it to be correct (so you could also potentially receive additional speed and energy use points).</p><p class="near">For a country, landing anywhere inside that country gives maximum accuracy points.</p>';          // the player's own two lines, 2026-11-18 ("as it's written right now, it's a little bit unclear"); until then "... land within 150 km of that location." and "For a country, land anywhere inside that country."
+    }],
+    // A RIVER (S7, OPUS-LOCATIONS.md; only on a page that has rivers: the filter under the list): the capital's graph above made by a river's own rule (lineJudge, the player's pick
+    // of 2026-12-03: within 58 km of the line correct with the whole accuracy, farther out scored as a country from that edge), the same edge mark, the two lines
+    // a landing off the river can take, three landings scored by the game, and the capital's sentence said of a river. The Nile, as round 3 of the example day.
+    ['river', 'How close do I have to land on a river?', ({ T }) => {
+      const L = PLACES.find((q) => q.id === 'river:nile'), R = Object.assign(lineAsk('river', L), { slot: 2 }), most = accMax(T, R), ring = R.km, n1 = (v) => v.toFixed(1);
+      const G = faqPlot(600, 258, 300, most).grid(quarters(most), [0, ring, 100, 200, 300]).xtitle('km from the ' + R.say);          // 300 km, not the capital's 1,000: under the top line the landing on the river has its label's room before the edge mark
+      G.o.push('<path d="M' + n1(G.X(ring)) + ' ' + n1(G.Y(0)) + ' V' + n1(G.Y(most)) + '" class="edge"/><text x="' + n1(G.X(ring) - 8) + '" y="' + n1(G.Y(0) - 8) + '" text-anchor="end" class="ok">' + TICK.right + '</text><text x="' + n1(G.X(ring) + 8) + '" y="' + n1(G.Y(0) - 8) + '" text-anchor="start" class="no">' + TICK.miss + '</text>');
+      for (const [cls, floor] of [['line dots', 0], ['line dash', IN_REGION]]) G.curve((d) => most * (d <= ring ? 1 : liftBy(Math.exp(-Math.max(0, d - ring - 1) / TRIP_K), floor)), cls);
+      for (const [name, lon, lat, dx, dy, anchor] of FAQ_RIVER) { const j = judge(R, lon, lat); G.dot(j.d, most * j.share, name + ' (' + Math.round(most * j.share) + ')', j.right, dx, dy, anchor); }
+      return faqCap('A river', 'in this example the ' + R.say + ', maximum ' + most + ' accuracy points') + G.svg('Accuracy points by the distance from the ' + R.say) +
+        faqKey([['line dash', 'elsewhere in ' + L.rg[0]], ['line dots', 'at sea or on another continent']]) +
+        '<p>For a river, land within ' + ring + ' km of that river for it to be correct (so you could also potentially receive additional speed and energy use points).</p>';
     }],
     // Speed by the timer: all the points up to the halfway mark, none at the timer's end (speedLeft); under the graph the timer's own line
     ['fast', 'How fast do I have to be?', ({ T, R, right }) => {
@@ -8720,12 +8734,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       ['The correct countries', 'At least 2 published sources for each country'],
       ['How difficult a question is', 'An estimate of how many real players can find 3 of that question\'s countries on a map'],
     ])],
-  ];
+  ].filter(([id]) => id !== 'river' || PLACES.some((q) => q.id === 'river:nile'));          // the river's entry only on a page that has rivers (none is live before they all go live)
   let faqOn = false, faqBuilt = false, faqPushed = false;
   // The sections: How to play's own names and order (the player's pick by button, 2026-11-26: "Combined, as drawn"), each named with "mode" and each ending with its own
   // "How did you decide this?" (the player, 2026-11-28: "it should say day tripped and ranked modes ... Also, it should say trivia mode. And there's only one question
   // under general ... I would just have, how did you decide this, under both"). Until then a third section, "General", of that one question.
-  const FAQ_PARTS = [['Day Trip and Ranked modes', ['scoring', 'x', 'close', 'fast', 'energy', 'worth', 'harder', 'ends', 'dday', 'decided']], ['Trivia mode', ['tscore', 'tworth', 'tcalls', 'tday', 'tdecided']]];
+  const FAQ_PARTS = [['Day Trip and Ranked modes', ['scoring', 'x', 'close', 'river', 'fast', 'energy', 'worth', 'harder', 'ends', 'dday', 'decided']], ['Trivia mode', ['tscore', 'tworth', 'tcalls', 'tday', 'tdecided']]];
   const FAQ_SPLIT = 1036;          // the sheet's own px side by side: 30 + 330 + 40 + 600 + 30 and its two borders
   function faqLay() {          // side by side where the window has the room for the list and the answer, else the sections one under another
     const sheet = $('faq'), ui = +getComputedStyle(sheet).zoom || 1, split = ($('faq-page').clientWidth - 32) / ui >= FAQ_SPLIT;
