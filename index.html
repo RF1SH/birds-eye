@@ -3402,7 +3402,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const fits = (yy) => yy - box.rise >= 0 && yy + box.drop <= view.h - view.deck;
     const marks = capMarks(capsNow(), r).concat(own ? [own] : []);
     const x0 = r[0] + clamp(clamp(r[0], 4 + box.half, view.w - box.half - 4) - r[0], -box.half, box.half);
-    const clearAt = (xx, yy) => xx - box.half >= 4 && xx + box.half <= view.w - 4 && fits(yy) && !marks.some((b) => !b.bird && Math.abs(b.x - xx) < b.half + box.half && yy - box.up < b.y + b.down && yy + box.down > b.y - b.up) && (!asked || nameCover(asked, box, xx, yy)[0] <= 3);
+    // a river asked, lit (E3): a side is free only clear of the lit river (litPoints, in the view the camera is in); none clear: as before (besideBird)
+    const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' && T.rounds[T.i] && T.rounds[T.i].line ? litPoints(T.reveal, T.rounds[T.i]) : [], h = LIT_HALF * view.mk;
+    const offLit = (xx, yy) => !lit.some((p) => Math.abs(p[0] - xx) < box.half + h && p[1] > yy - box.up - h && p[1] < yy + box.down + h);
+    // and, a river asked, never wholly on another country: some of it on the country you came down in, or on water alone (the player's rule for a label; the
+    // far side alone put Pakistan's flag and name wholly on India from Lahore, Vietnam's on China from Hanoi). A country asked keeps its own rule (asked, above).
+    const onOwn = (xx, yy) => { if (!T || !T.reveal || !T.reveal.line || !c) return true; const [o, t] = nameCover(c, box, xx, yy); return o > 0 || t === 0; };
+    const clearAt = (xx, yy) => xx - box.half >= 4 && xx + box.half <= view.w - 4 && fits(yy) && !marks.some((b) => !b.bird && Math.abs(b.x - xx) < b.half + box.half && yy - box.up < b.y + b.down && yy + box.down > b.y - b.up) && (!asked || nameCover(asked, box, xx, yy)[0] <= 3) && offLit(xx, yy) && onOwn(xx, yy);
     const dq = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, da = own ? Math.hypot(own.x - r[0], own.y - r[1]) || 1 : 1;
     const faces = (ux, uy) => (ux * (r[0] - q[0]) + uy * (r[1] - q[1])) / dq - (own ? (ux * (own.x - r[0]) + uy * (own.y - r[1])) / da : 0);
     const step = 16 * view.mk, ways = [[1, faces(1, 0)], [-1, faces(-1, 0)], ['under', faces(0, 1)], ['over', faces(0, -1)]].sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -3412,7 +3418,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         if (typeof way === 'number') {
           const slide = k * step, at = besideAt(bb, box, way);
           if (Math.abs(slide) > (box.rise + box.drop) / 2 + Math.min(bb.up, bb.down) - 8 * view.mk) continue;
-          if (besideBird(r, bb, box, 0, c, way, slide, marks) && (!asked || nameCover(asked, box, at[0], at[1] + slide)[0] <= 3)) return { way, slide, x: at[0], y: at[1] + slide };
+          if (besideBird(r, bb, box, 0, c, way, slide, marks) && (!asked || nameCover(asked, box, at[0], at[1] + slide)[0] <= 3) && offLit(at[0], at[1] + slide) && onOwn(at[0], at[1] + slide)) return { way, slide, x: at[0], y: at[1] + slide };
         } else {
           const shift = k * step;
           if (Math.abs(shift) > box.half + bb.half - 8 * view.mk) continue;
@@ -3421,6 +3427,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
     }
     return null;
+  }
+  // THE VIEW THE NAME BY THE BIRD IS WORKED OUT FOR (underY, and the name's own spot): the view's rest on the landing (S.capFit), or, a river asked and the
+  // bird down off it with no such rest, the bird's own view that the camera comes back to (placeCamera), so the side search away from the river runs
+  // there too. (The fourth check on the credits, row 4: a river too long to rest in view beside the bird, the Nile from Suez, goes out and back
+  // (tripCaps), and back at the bird Egypt's flag and name stood under the bird, on the lit Nile, at 1280 x 720.) Held on the landing's reveal.
+  function sideRest() {
+    if (S.mode !== 'fly' || !bird.down) return null;
+    if (S.capFit) return S.capFit;
+    const v = S.trip && S.trip.reveal;
+    if (!v || !v.line || v.right) return null;
+    return v.home || (v.home = { fit: { c: unit(bird.lon, bird.lat), H: heightFor(bird.a), rx: view.w / 2 + view.slide, ry: view.gy } });
   }
   function underY(s, x, box, own, c) {
     const y = s[1] + UNDER_GAP * view.mk + box.up, L = lineFromBird();
@@ -3433,7 +3450,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // the view at rest, and on the other side would not, it takes the other side: at once, judged for the rest (the
     // camera is put there for the working out), and for as long as that landing's rest is the view's (worked out once
     // for a name and a side). A name that only comes within a few px of the bar stays where it was. The view itself is as it was.
-    const A = S.mode === 'fly' && bird.down ? S.capFit : null;
+    const A = sideRest();
     if (!A || !A.fit) return side;
     const key = own + (side === y ? '|under' : '|over');
     if (A.sideKey !== key) {
@@ -3600,7 +3617,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (cls === 'cap' && dy === OVER && bird.down && p.side && p.side() !== null) { const me = project(unit(bird.lon, bird.lat)); if (me) { x = capSlide(x, want, box, birdBox(me)); want = wantAt(x); } }          // a capital beside another: along its own side, clear of the bird (capSlide)
       // beside the bird (besideBird): for as long as that landing's rest is the view's, and where it stood while it fades at take-off
       if (dy === UNDER) {
-        const A = S.mode === 'fly' && bird.down ? S.capFit : null;
+        const A = sideRest();
         if (A && A.fit && A.sideKey && A.sideKey.startsWith(str + '|')) { f.beside = A.beside || 0; if (f.beside) { const q = besideAt(birdBox(s), box, f.beside); f.off = [q[0] - s[0], q[1] - s[1] + (A.slide || 0)]; } else if (A.shift) { x += A.shift; want = wantAt(x); } }          // (slide, shift: moved along the bird, underY)
         if (f.beside && f.off) { x = s[0] + f.off[0]; want = s[1] + f.off[1]; }
       }
@@ -3832,6 +3849,29 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     ctx.strokeStyle = INK; ctx.lineWidth = (LIT_W * z + LIT_EDGE) * view.mk; ctx.stroke(v.lit);
     ctx.strokeStyle = PAPER; ctx.lineWidth = LIT_W * z * view.mk; ctx.stroke(v.lit);
     ctx.restore();
+  }
+  // The lit river's points on the screen, about every 12 px along it (and each line's ends): the side of the bird the name of where you came down takes is
+  // clear of them where one is (farSpot), so the river asked, lit, is not covered by that flag and name (the fourth check, row 4: Egypt's flag over the Nile
+  // from Suez, at 1280 x 720). Found again only when the view has moved, as the lit line is.
+  function litPoints(v, R) {
+    const key = [cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h].join();
+    if (v.ptsKey === key) return v.pts;
+    v.ptsKey = key; v.pts = [];
+    const step = 12 * view.mk, m = 20, keep = (q) => q[0] > -m && q[0] < view.w + m && q[1] > -m && q[1] < view.h + m;
+    for (const l of R.line.lines) {
+      let a = null, left = 0;          // a: the last point on the screen; left: how far along the line the next point comes
+      for (let i = 0; i < l.length; i += 2) {
+        const q = project(unit(l[i] / 100, l[i + 1] / 100));
+        if (!q) { if (a && keep(a)) v.pts.push(a); a = null; continue; }
+        if (!a) { if (keep(q)) v.pts.push(q); a = q; left = step; continue; }
+        const d = Math.hypot(q[0] - a[0], q[1] - a[1]);
+        let t = 0;
+        while (d - t >= left) { t += left; left = step; const k = t / d, r = [a[0] + (q[0] - a[0]) * k, a[1] + (q[1] - a[1]) * k]; if (keep(r)) v.pts.push(r); }
+        left -= d - t; a = q;
+      }
+      if (a && keep(a)) v.pts.push(a);
+    }
+    return v.pts;
   }
   function ring(p, from, to, col, width, secs) {
     animate(secs, (k) => {
