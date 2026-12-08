@@ -4047,6 +4047,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   //   find    the clue card's small line; many: that line for a record of several (a chain of islands, a group of lakes: the record's own "many")
   //   mark    stands before the name; ink: the name's own class where it is not the card's ink (a river's blue: .rvn)
   //   on      the result card's word before the name after a correct landing ("On the Nile River"); onMany: that word for a record of several
+  //   pin     a POINT's mark on the map, at its spot after a landing (drawReveal), as a capital wears its symbol there and a city its ring: half: how far
+  //           the mark reaches from its middle, in the units of the clue's marks; draw(x, y, u)
   //   map     the lettering of the found thing's name on the map and on a results globe (STYLE): water's where the row says nothing (a river's is the player's
   //           pick "White italics, as built"; a lake is water). An island, a desert and a mountain range are land: STAND-IN, a country's lettering, until the
   //           player picks it on the trial page of the first real records (Google Maps letters all four in italics, water blue and land gray)
@@ -4062,7 +4064,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In', map: 'name' },
     desert: { find: 'Find the desert', mark: MK_SAND, on: 'In', map: 'name' },
     range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In', map: 'name' },
-    peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On' },
+    peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On', map: 'name', pin: { half: 11.5, draw: (x, y, u) => peakAt(x, y, u) } },          // pin: the mark of its clue on the map (Claude's reading of the marks' rule, a mark is how a map draws the thing; not asked)
   };
   const severalOf = (R) => !!(R.line && R.line.many);
   const mapCls = (R) => KIND[R.kind].map || 'sea';
@@ -4368,7 +4370,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The correct location, where one is shown: a round's answer; in Study the postcard's, once the way is shown.
   function lookAnswer() {
     const T = S.trip;
-    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
+    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.pin ? v.pin.half : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
     const t = S.game === 'study' && S.tickets[0];
     if (t && t.shown && t.it.kind === 'r') return { name: t.it.R.say, p: t.foot, area: false, c: null, mark: LIT_HALF, sea: true };          // a river: as a river asked (E3)
     if (t && t.shown) { const it = t.it; return { name: isPoint(it) ? pointName(it) : it.c.name, p: pointOf(it), area: !isPoint(it), c: it.c, mark: it.kind === 'y' ? 8.5 : 11.5, sea: it.kind === 's' }; }
@@ -5490,11 +5492,20 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // longest line) where something needs a single point. hard: the location's own row once it has one (S1, not yet), until then the row hardRow gives a
   // location it knows nothing of.
   const lineAsk = (kind, L) => { const l = L.lines.reduce((a, b) => (b.length > a.length ? b : a)), m = 2 * Math.floor(l.length / 4), lon = l[m] / 100, lat = l[m + 1] / 100; return { kind, shape: 'line', line: L, km: L.km, hard: L.hard || [100, 50], p: unit(lon, lat), lon, lat, name: L.name, say: L.say || L.name }; };
+  // A POINT's record round (a peak; OPUS-LOCATIONS.md section 23, slice 4): a city's round made from a record of PLACES: a circle of the record's km round
+  // its point, judged, flown to and shown by the city's code. What it does not take from a city: a country of its own (c). A peak can stand on the border
+  // of two (MapTap names two countries for Mount Everest, K2 and Mont Blanc of the 27 picked), so its name stands alone after a landing, as a river's does (a STAND-IN of
+  // Claude's: the player picks it on the trial page of the first real records), and home, the record's countries, are the answer's for the judge: a
+  // landing in ANY of them has a city's floor "in the answer's country" (spotJudge).
+  const spotAsk = (kind, L) => ({ kind, shape: 'point', spot: L, home: (L.countries || []).map((id) => byId.get(id)).filter(Boolean), km: L.km, hard: L.hard || [100, 50], p: unit(L.lon, L.lat), lon: L.lon, lat: L.lat, name: L.name, say: L.say || L.name });
+  // A record's round, by the record's shape: a point's, or one judged by its lines (a river; a lake, an island, a desert, a mountain range)
+  const placeAsk = (kind, L) => (L.shape === 'point' ? spotAsk(kind, L) : lineAsk(kind, L));
+  const recOf = (R) => R.line || R.spot || null;          // the record a round was made from, if any
   // A ROUND'S IDENTITY (E1 of the new locations): a line's round (a river) has no country; it is known by its record's id ("river:nile"),
   // every other round by its country's id, as until now. A round's row of results names its country and flag's code, '' for a line's round,
   // which carries its record's id instead (the save reads the round back by it: savedAsk, rankedRound). Its look is E3's and E2's.
-  const keyOf = (R) => (R.line ? R.line.id : R.c.id);
-  const askedOf = (R) => (R.line ? { country: '', a2: '', id: R.line.id } : { country: R.c.name, a2: R.c.a2 });
+  const keyOf = (R) => (recOf(R) ? recOf(R).id : R.c.id);
+  const askedOf = (R) => (recOf(R) ? { country: '', a2: '', id: recOf(R).id } : { country: R.c.name, a2: R.c.a2 });
   // The day's five, the same for everyone, worked out ahead for every day (D.days, tools/build_days.py): a day climbs
   // (each round is landed by fewer plays than the one before), every day is about equally hard (of the five, a middling
   // player lands about two), they are in five different countries with at most two on one continent, and every
@@ -5509,7 +5520,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const n = DAYS.list.length, at = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(DAYS.start + 'T00:00:00Z')) / 864e5);
     const [a, b, k, kf, y] = DAYS.list[Number.isFinite(at) ? ((at % n) + n) % n : 0];
     // a round that is a location of PLACES (a river) stands as its record's id, in the round its difficulty fits (tools/build_days.py's SEATED)
-    const or = (x, make) => { if (typeof x !== 'string') return make(x); const L = PLACES.find((q) => q.id === x); return lineAsk(L.category, L); };
+    const or = (x, make) => { if (typeof x !== 'string') return make(x); const L = PLACES.find((q) => q.id === x); return placeAsk(L.category, L); };
     const rounds = [or(a, (i) => areaAsk('country', PLAY[i])), or(b, (i) => areaAsk('flag', PLAY[i])), or(k, (i) => pointAsk('capital', PLAY[i])), or(kf, (i) => pointAsk('capflag', PLAY[i])), or(y, (i) => cityAsk(FIVE[i]))];
     return { day, start: TRIP_START, rounds: rounds.map((R, i) => Object.assign(R, { slot: i })) };
   }
@@ -5690,7 +5701,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // this rule says; their own five correct rounds in the game's save had 73 of 85 speed points. The new times take
   // the tight end of the guess above (1 s of pointing, not 0.75): their five rounds get 67 of 85. Their pick, by
   // button, from a table of those rounds under both rules: "Tighter: 67 of 85". Both games.
-  const THINK = { country: 1.2, flag: 1.5, capital: 1.3, capflag: 1.6, city: 1.3 }, FLIGHT_X = 1.15;
+  const THINK = { country: 1.2, flag: 1.5, capital: 1.3, capflag: 1.6, city: 1.3, peak: 1.3 }, FLIGHT_X = 1.15;
   const flightSecs = (km) => cheapRow(km)[2];
   const fairSecs = (km, kind) => (THINK[kind] || THINK.country) + FLIGHT_X * flightSecs(km);
   const speedLeft = (took, fair) => clamp(1 - Math.max(0, took - fair) / fair, 0, 1);          // the share of a round's speed points: all of them up to the fair time, none at twice it
@@ -6011,8 +6022,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
     return { right: on, d: on ? 0 : n.km, share: on ? 1 : liftBy(Math.exp(-Math.max(0, n.km - R.km - 1) / TRIP_K), same ? IN_REGION : 0), part: on ? L.parts[L.f[n.k][0]] : null };
   }
+  // A point's record round (a peak): a city's line of the judge below, with the record's countries as the answer's (either of two for a peak on a border)
+  // and the record's regions.
+  function spotJudge(R, lon, lat) {
+    const at = locationAt(lon, lat), inC = R.home.some((c) => reaches(c.where, lon, lat)), same = !inC && !!at.c && (at.c.rg || []).some((r) => (R.spot.rg || []).includes(r));
+    const d = kmBetween(lon, lat, R.lon, R.lat);
+    return { right: d <= ringKm(R), d, share: pointShare(R, d, inC ? IN_COUNTRY : same ? IN_REGION : 0) };
+  }
   function judge(R, lon, lat) {
     if (shapeOf(R) === 'line') return lineJudge(R, lon, lat);
+    if (R.spot) return spotJudge(R, lon, lat);
     const inC = reaches(R.c.where, lon, lat), at = locationAt(lon, lat);
     const same = !inC && !!at.c && at.c !== R.c && (at.c.rg || []).some((r) => (R.c.rg || []).includes(r));
     const floor = inC ? IN_COUNTRY : same ? IN_REGION : 0, lift = (raw) => liftBy(raw, floor);
@@ -6039,6 +6058,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // own), "the" from the record, the name as the record says it. The others as ever: "In Germany", "On Paris" on the spot, "32 km from Paris".
   const whereOf = (R, r, area) => {
     if (R.line) { const k = KIND[R.kind]; return (r.right ? ((severalOf(R) && k.onMany) || k.on) + ' ' : exactKm(r.d) + ' from ') + (R.line.the ? 'the ' : '') + R.say; }
+    if (R.spot) return (r.tier === 'spot' ? KIND[R.kind].on + ' ' : exactKm(r.d) + ' from ') + (R.spot.the ? 'the ' : '') + R.say;          // a point's record (a peak): a city's words, "the" from the record
     return area && r.right ? 'In ' + the(R.name) : r.tier === 'spot' ? 'On ' + R.name : exactKm(r.d) + ' from ' + (area ? the(R.name) : R.name);
   };
   function resultHtml(T, R, r, why) {
@@ -6117,7 +6137,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const scored = landingScore(T, R, lon, lat, took, used), { right, d, tier, closeness, speed, energy, pts } = scored;
     T.score += pts;
     T.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
-    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)) } });
+    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)), pin: KIND[R.kind].pin || null } });
     T.results[T.results.length - 1].at = here.name || 'Open ocean';
     Object.assign(T.results[T.results.length - 1], { path: (T.trk || []).concat([[lon, lat, 0]]), from: T.from.slice(), goal: T.goal.slice(), land: [lon, lat] }); T.trk = null;
     // Ranked: a correct landing gives back what the flight cost, up to the cheapest flight and 1 more (ENERGY_BACK: the
@@ -6214,10 +6234,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // "Blue Nile", asked the Nile), where a sea's "Acceptable" stands.
     const note = lineRound && right && scored.part && !scored.part[2] ? scored.part[3] : null;          // a stretch of another name (the Blue Nile, asked the Nile): its own name
     if (lineRound) { how = OVER; at = right ? p : T.reveal.to; }
-    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c, R.name, at, 'name', GROUND, sub, how);
+    const pinHalf = (T.reveal.pin ? T.reveal.pin.half : T.reveal.cap ? 11.5 : 8.5) * view.mk;          // how far the answer's mark reaches from its spot: a record's own (a peak's), the capital's symbol, the city's ring
+    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || null, R.name, at, R.spot ? mapCls(R) : 'name', GROUND, sub, how);          // a point's record (a peak): no country, so no flag and nothing under its name
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
-    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c, R.name, R.p, 'name', sub, (T.reveal.cap ? 11.5 : 8.5) * view.mk);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
+    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || null, R.name, R.p, R.spot ? mapCls(R) : 'name', sub, pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
     T.after = S.t + Math.max(1.2, (!countryRound && !lineRound ? away : caps.secs === null ? lookAt(R.p) : caps.secs) + 0.3);          // a country asked: the view rests (tripCaps), or goes to the answer and comes back
   }
   // The line from where you came down to the answer, and the circle that counted. A country has neither: anywhere in it
@@ -6236,7 +6257,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // a capital had the plain dot too: the first build of Day Trip, never looked at again. The player: "we have the
     // capital symbol there when it's listed on the second line underneath the country, so wanted to be consistent",
     // and of a picture of it: "definitely the symbol on the map".)
-    if (s && v.cap) { ctx.globalAlpha = rimDot(s, 10 * view.mk); starAt(s[0], s[1], 7, view.mk); ctx.globalAlpha = 1; }
+    if (s && v.pin) { ctx.globalAlpha = rimDot(s, v.pin.half * view.mk); v.pin.draw(s[0], s[1], view.mk); ctx.globalAlpha = 1; }          // a point's record (a peak): the mark of its clue (KIND's pin)
+    else if (s && v.cap) { ctx.globalAlpha = rimDot(s, 10 * view.mk); starAt(s[0], s[1], 7, view.mk); ctx.globalAlpha = 1; }
     else if (s) { ctx.globalAlpha = rimDot(s, 7 * view.mk); cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); ctx.globalAlpha = 1; }
   }
   // Ranked's draw (the player's pick of 2026-11-15, from a picture of three games in a row, after a friend "got china in
@@ -6348,7 +6370,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // round's kind, so "Given" headed what was not given (the player, of rounds 3 and 4: "this looks off, doesn't it?
   // ... it's hard to understand what's going on in that"; their pick from a picture).
   const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : markName(R);
-  const wasOf = (R) => R.kind === 'country' || R.line ? '' :          // a line's round (E1): nothing in gray, as a country's (E2's words)
+  const wasOf = (R) => R.kind === 'country' || recOf(R) ? '' :          // a record's round (E1): nothing in gray, as a country's (E2's words)
                         R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
   function givenCell(R) {
     const was = wasOf(R);
@@ -6399,7 +6421,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // flight and its points counted: an option of the builder's that the player had picked on 2026-11-12.)
   const RANKED_PATHS = 40000;          // points of flown paths kept in all (about 0.7 MB), the newest rounds first: an older round keeps its result and loses its line on the end globe
   const rankedRound = ([kind, id, city]) => {
-    if (typeof id === 'string' && id.includes(':')) { const L = PLACES.find((q) => q.id === id); return L ? lineAsk(kind, L) : null; }          // a line's round (E1)
+    if (typeof id === 'string' && id.includes(':')) { const L = PLACES.find((q) => q.id === id); return L ? placeAsk(kind, L) : null; }          // a record's round (E1)
     const c = byId.get(id), same = (y) => y.c === c && y.name === city, x = c && kind === 'city' ? KNOWN.find(same) || CITIES.find(same) : null;
     if (!c || !c.play) return null;
     if (kind === 'city') return x ? cityAsk(x) : null;          // the round's own makers, so a round of a saved flight carries its shape as a new one does
@@ -6445,7 +6467,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // day's five are now. (Until 2026-11-15 the saved landings were set beside the day's five as drawn anew: after the
   // five changed during a day, beside other clues.)
   function savedAsk(r) {
-    if (r.id) { const L = PLACES.find((q) => q.id === r.id); return L ? lineAsk(r.kind, L) : null; }          // a line's round (E1): its record, read by its id
+    if (r.id) { const L = PLACES.find((q) => q.id === r.id); return L ? placeAsk(r.kind, L) : null; }          // a record's round (E1): its record, read by its id
     const c = PLAY.find((c) => c.name === r.country);
     if (!c) return null;
     if (r.kind === 'country' || r.kind === 'flag') return areaAsk(r.kind, c);
@@ -7312,6 +7334,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function cityAt(x, y, r, lw) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = PAPER; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, r * CITY_DOT / CITY_RING, 0, 7); ctx.fillStyle = INK; ctx.fill();
+  }
+  // A peak's mark on the map: the triangle with a snow cap of its clue (MK_PEAK), at the clue's own size in units of u, on a paper edge so that it reads
+  // on any land (the capital's symbol and the city's ring stand on paper too).
+  function peakAt(x, y, u) {
+    const tri = () => { ctx.beginPath(); ctx.moveTo(x, y - 8.5 * u); ctx.lineTo(x + 10 * u, y + 8.5 * u); ctx.lineTo(x - 10 * u, y + 8.5 * u); ctx.closePath(); };
+    ctx.lineJoin = 'round';
+    tri(); ctx.strokeStyle = PAPER; ctx.lineWidth = 5.2 * u; ctx.stroke();
+    tri(); ctx.fillStyle = INK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6 * u; ctx.stroke();
+    ctx.beginPath();
+    for (const [i, [a, b]] of [[0, -5.8], [3.2, -0.4], [1.6, -1.8], [0, 0.2], [-1.6, -1.8], [-3.2, -0.4]].entries()) { if (i) ctx.lineTo(x + a * u, y + b * u); else ctx.moveTo(x + a * u, y + b * u); }
+    ctx.closePath(); ctx.fillStyle = PAPER; ctx.fill();
   }
   function starAt(x, y, r, u) {
     u = u || 1; r *= u;
@@ -9931,7 +9964,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
   window.birdsEye = { MORE, mapCls, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
-    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
+    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, placeAsk, lineFromBird, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
