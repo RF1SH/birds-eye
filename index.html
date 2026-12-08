@@ -1958,7 +1958,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // them is on it, as a landing inside a country is in the country. Everything else about it is a line's (a river's): its band of km round the outline,
   // its nearest point, its lit form. So a line is the same thing with no inside. The outline's test is made the first time it is asked (a country's own:
   // within), an island in a lake or a lake in an island counted out by the test's even-odd rule.
-  const inPlace = (L, lon, lat) => (L.shape === 'area' || L.shape === 'soft') && within(L.in || (L.in = ((o) => ({ rings: L.lines, hit: o.p, b: o.b }))(outline(L.lines))), lon, lat);
+  const hasInside = (L) => L.shape === 'area' || L.shape === 'soft';          // a record whose outline closes round an inside: a lake, an island, a desert, a mountain range
+  const inPlace = (L, lon, lat) => hasInside(L) && within(L.in || (L.in = ((o) => ({ rings: L.lines, hit: o.p, b: o.b }))(outline(L.lines))), lon, lat);
   const onPlace = (L, lon, lat) => inPlace(L, lon, lat) || nearestOf(L.lines, 100, lon, lat, true).km <= L.km;
   for (const w of WATERS) w.u = unit(w.lx, w.ly);
   // A big outline is slow to test (thousands of corners for one point), so it gets a grid of its own, made the first time a point inside its
@@ -3609,6 +3610,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         alpha = f.lift === undefined ? 1 : clamp(1 - (f.t - f.lift) / 0.35, 0, 1);
         if (f.lift !== undefined && f.t > f.lift + 0.35) { f.secs = 0; return; }
       }
+      if (f.seek) f.seek();          // an area's name in a view that moves (areaPin)
       const s = spot0();
       if (!s) return;
       if (seek) dy = liveSpot(f, c, str, cls, sub, s) || AREA;          // found again for the view as it is
@@ -3673,7 +3675,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       alpha *= Math.min(rimIn({ x, y: want, half: box.half, up: box.rise, down: box.drop }), rimIn(dy === UNDER ? birdBox(s) : { x: s[0], y: s[1], half: dot, up: dot, down: dot }));
       if (alpha <= 0) return;
       f.shownA = alpha;
-      const moved = spot && (spot[0] || spot[1]), y = kept ? (placed.push({ x, y: want, half: box.half, up: box.up, down: box.down }), want) : settle(x, want, box, s[0], s[1], alpha, moved);          // moved inside its country or beside it: no line either way
+      const moved = (spot && (spot[0] || spot[1])) || !!f.along, y = kept ? (placed.push({ x, y: want, half: box.half, up: box.up, down: box.down }), want) : settle(x, want, box, s[0], s[1], alpha, moved);          // moved inside its country or beside it: no line either way
       if (dy === UNDER && f.lift === undefined) f.keep = [x - s[0], y - s[1]];
       // (Until 2026-11-18 a name beside its country was tied to the country's middle by a line with a dot. The player, of
       // Panama and Nicaragua in Study: "for some reason it draws a line to the country ... it just didn't seem like it
@@ -3709,7 +3711,102 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (out.length < 40 && out.every((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) >= 8)) out.push(q);
     return out;
   }
+  // AN AREA'S NAME (a record with an inside: a lake, an island, a desert, a mountain range; .claude/handoff/OPUS-LOCATIONS.md section 23, slice 3). A country's flag
+  // and name stand ON the country (ownForm, stackSpot: built from the player's notes of 2026-11-19, a name beside its country read as the neighbor's, and their one
+  // rule, a label never wholly in another country). The river's seat below keeps a name OFF its line, and an area's outline is such a line: measured on real
+  // outlines at 1913 x 1073, "Sicily" stood in the sea north of the island, "Lake Victoria" on the land beside the lake, none of either name on what it names
+  // (.claude/handoff/audit/loc/after/af1.py). So an area takes the country's three forms, without a flag (carried over by Claude: the player judges them on the
+  // trial page of the first real records), worked out once in the view the landing rests in (as riverPin): the spot wholly inside the area as drawn, clear of
+  // the lit outline, of the bird and of the screen's edges, nearest the area's middle; where the area holds no such spot, by the bird when the bird stands on it,
+  // on the bird's side that lies most on the area; else on the area as far as the name fits. Then the name stands on the map at that spot (f.along), as a
+  // country's flag and name do. The area as drawn: every ring of its outline that is whole in sight, a ring in a ring a hole (an island in a lake), on a grid of
+  // 4 px as stackSpot's.
+  let pinMask = null;
+  const AREA_NEARLY = 0.9;
+  // WITHOUT A REST (the area too far from the bird, or too big, for one view: the view goes there and comes back): the spot is found for the view as it is, and
+  // again when the map's scale has changed by a step, as a country's is in a view that moves (liveSpot): the name stands on the part of the area in sight.
+  function areaPin(f, R, p, onIt, sub) {
+    const A = S.capFit && S.capFit.fit;
+    if (!A && !onIt) { f.seek = () => { const key = Math.round(Math.log(cam.pxRad) * 6) + (bird.down ? 'd' : 'a'); if (f.seekKey !== key) { f.seekKey = key; areaSeat(f, R, p, false, sub); } }; return f; }
+    const saved = Object.assign({}, cam);
+    if (A) aim(A.c, A.H, A.rx, A.ry); else aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2, view.gy);
+    try { return areaSeat(f, R, p, onIt, sub); } finally { Object.assign(cam, saved); }
+  }
+  function areaSeat(f, R, p, onIt, sub) {          // in the view as it is
+    const s = project(p), me = bird.down ? project(unit(bird.lon, bird.lat)) : null, bb = me ? birdBox(me) : null, rings = [];
+    if (!s) return f;
+    ownName = true;
+    let box; try { box = plateBox(null, R.say, mapCls(R), sub || null, true); } finally { ownName = false; }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const l of R.line.lines) {
+      const pts = [];
+      for (let i = 0; i < l.length; i += 2) { const q = project(unit(l[i] / 100, l[i + 1] / 100)); if (!q) { pts.length = 0; break; } pts.push(q[0], q[1]); }
+      if (!pts.length) continue;
+      rings.push(pts);
+      for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); }
+    }
+    const G = 4, pad = LIT_HALF * view.mk + 2, top = 4, bottom = view.h - view.deck - 4;
+    x0 = Math.floor(Math.max(x0, 0) / G) * G; y0 = Math.floor(Math.max(y0, 0) / G) * G; x1 = Math.min(x1, view.w); y1 = Math.min(y1, view.h - view.deck);
+    if (!rings.length || x1 - x0 < G || y1 - y0 < G) return f;
+    const cols = Math.ceil((x1 - x0) / G), rows = Math.ceil((y1 - y0) / G), W1 = cols + 1;
+    const cv = pinMask || (pinMask = document.createElement('canvas')), g2 = cv.getContext('2d', { willReadFrequently: true });
+    cv.width = cols; cv.height = rows;          // (this empties it too)
+    g2.setTransform(1 / G, 0, 0, 1 / G, -x0 / G, -y0 / G);
+    g2.beginPath();
+    for (const pts of rings) { g2.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g2.lineTo(pts[i], pts[i + 1]); g2.closePath(); }
+    g2.fill('evenodd');
+    const alpha = g2.getImageData(0, 0, cols, rows).data, sum = new Int32Array(W1 * (rows + 1)), whole = new Int32Array(W1 * (rows + 1));
+    let n = 0, mx = 0, my = 0;          // the area's middle as drawn: the middle of its points of the grid
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const v = alpha[(j * cols + i) * 4 + 3], k = (j + 1) * W1 + i + 1;
+      sum[k] = v + sum[k - W1] + sum[k - 1] - sum[k - W1 - 1];
+      whole[k] = (v >= 250 ? 1 : 0) + whole[k - W1] + whole[k - 1] - whole[k - W1 - 1];
+      if (v >= 128) { n++; mx += i; my += j; }
+    }
+    if (!n) return f;
+    mx = x0 + (mx / n + 0.5) * G; my = y0 + (my / n + 0.5) * G;
+    const cell = (v, lo) => Math.floor((v - lo) / G), cellUp = (v, lo) => Math.ceil((v - lo) / G), of = (T, i0, j0, i1, j1) => T[j1 * W1 + i1] - T[j0 * W1 + i1] - T[j1 * W1 + i0] + T[j0 * W1 + i0];
+    // a box on the screen: is every point of the grid it touches wholly the area's? and what share of it is the area's (what lies off the grid is not)?
+    const inside = (a0, b0, a1, b1) => { const i0 = cell(a0, x0), j0 = cell(b0, y0), i1 = cellUp(a1, x0), j1 = cellUp(b1, y0); return i0 >= 0 && j0 >= 0 && i1 <= cols && j1 <= rows && of(whole, i0, j0, i1, j1) === (i1 - i0) * (j1 - j0); };
+    const share = (a0, b0, a1, b1) => { const i0 = cell(a0, x0), j0 = cell(b0, y0), i1 = cellUp(a1, x0), j1 = cellUp(b1, y0), m = (i1 - i0) * (j1 - j0); return m > 0 ? of(sum, clamp(i0, 0, cols), clamp(j0, 0, rows), clamp(i1, 0, cols), clamp(j1, 0, rows)) / (255 * m) : 0; };
+    const room = (x, y) => x - box.half >= 3.5 && x + box.half <= view.w - 3.5 && y - box.rise >= top && y + box.drop <= bottom && !(x + box.half > view.w - 70 * view.ui - pad && y - box.rise < 66 * view.ui + pad);          // riverPin's: on the screen, over the bar, off the pause button's corner
+    const offBird = (x, y) => !bb || Math.abs(bb.x - x) >= bb.half + box.half || y - box.up >= bb.y + bb.down || y + box.down <= bb.y - bb.up;          // the room settle keeps between two names
+    const on = (x, y) => share(x - box.half, y - box.rise, x + box.half, y + box.drop);
+    // wholly inside; else NEARLY all of it inside (AREA_NEARLY: a lake with islands in it and a shore of bays holds no spot wholly on water beside the bird:
+    // Lake Victoria, the bird in its middle, where by the bird only 60 in 100 of the name lay on the lake)
+    let at = null, pin = null, best = Infinity, nearly = null, score = -Infinity;
+    for (let y = y0 + Math.ceil((box.rise + pad) / G) * G; y <= y1 - box.drop - pad; y += G) for (let x = x0 + Math.ceil((box.half + pad) / G) * G; x <= x1 - box.half - pad; x += G) {
+      if (!room(x, y) || !offBird(x, y)) continue;
+      if (inside(x - box.half - pad, y - box.rise - pad, x + box.half + pad, y + box.drop + pad)) { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < best) { best = d; at = [x, y]; } continue; }
+      if (at) continue;
+      const v = on(x, y), sc = v - Math.hypot(x - mx, y - my) / 4000;
+      if (v >= AREA_NEARLY && sc > score) { score = sc; nearly = [x, y]; }
+    }
+    at = at || nearly;
+    if (!at && onIt && bb) {          // by the bird that stands on it: riverPin's eight spots round the bird's box, in its order; the one that lies most on the area
+      const bx = bb.x - s[0], sd = bb.half + BESIDE_GAP * view.mk + box.half, mid = bb.y - s[1] + (box.rise - box.drop) / 2, up = Math.min(bb.y - bb.up, s[1] - birdLift() - ZZZ_TOP) - box.down - 1 - s[1];
+      const hi = bb.y - bb.up - s[1] - box.drop, lo = bb.y + bb.down - s[1] + box.rise;
+      let most = -1;
+      for (const [dx, dy] of [[0, UNDER_GAP * view.mk + box.up], [bx + sd, mid], [bx - sd, mid], [0, up], [bx + sd, hi], [bx - sd, hi], [bx + sd, lo], [bx - sd, lo]]) {
+        if (!room(s[0] + dx, s[1] + dy)) continue;
+        const v = on(s[0] + dx, s[1] + dy);
+        if (v > most + 0.02) { most = v; pin = [dx, dy]; }
+      }
+    }
+    if (!at && !pin) {          // on the area as far as the name fits: the most of it on the area, and of spots about as good the nearest the area's middle (stackSpot's own measure)
+      let most = 0;
+      for (let y = y0; y <= y1; y += 2 * G) for (let x = x0; x <= x1; x += 2 * G) {
+        if (!room(x, y) || !offBird(x, y)) continue;
+        const v = on(x, y) - Math.hypot(x - mx, y - my) / 4000;
+        if (v > most) { most = v; at = [x, y]; }
+      }
+    }
+    const ll = at && unproject(at[0], at[1]);
+    if (ll) { f.along = f.at = unit(ll[0], ll[1]); f.pin = [0, 0]; } else if (pin) f.pin = pin;
+    return f;
+  }
   function riverPin(f, R, p, onIt, sub) {
+    if (hasInside(R.line)) return areaPin(f, R, p, onIt, sub);
     const saved = Object.assign({}, cam), A = S.capFit && S.capFit.fit;
     if (A) aim(A.c, A.H, A.rx, A.ry); else aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2, view.gy);
     const s = project(p), me = project(unit(bird.lon, bird.lat)), pts = [], oth = [];          // pts: the river's own points near the spot; oth: the other rivers' as drawn
@@ -3950,6 +4047,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   //   find    the clue card's small line; many: that line for a record of several (a chain of islands, a group of lakes: the record's own "many")
   //   mark    stands before the name; ink: the name's own class where it is not the card's ink (a river's blue: .rvn)
   //   on      the result card's word before the name after a correct landing ("On the Nile River"); onMany: that word for a record of several
+  //   map     the lettering of the found thing's name on the map and on a results globe (STYLE): water's where the row says nothing (a river's is the player's
+  //           pick "White italics, as built"; a lake is water). An island, a desert and a mountain range are land: STAND-IN, a country's lettering, until the
+  //           player picks it on the trial page of the first real records (Google Maps letters all four in italics, water blue and land gray)
   // The rows country to river are the player's picks, each told where it is read (the clue card's lines; the river: above). The five new rows: their MARKS are the
   // player's picks (MK_PEAK ... MK_ISLAND, above); their WORDS are Claude's, seen by the player on the pictures the marks were picked from and not asked apart. No record of
   // the live page reads these rows yet, a made-up record in tests/smoke.py does.
@@ -3959,12 +4059,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     city: { find: 'Find the city', mark: CITY },
     river: { find: 'Find the river', mark: WAVE, ink: 'rvn', on: 'On' },
     lake: { find: 'Find the lake', many: 'Find the lakes', mark: MK_LAKE, ink: 'rvn', on: 'On' },              // the name blue as a river's: water
-    island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In' },
-    desert: { find: 'Find the desert', mark: MK_SAND, on: 'In' },
-    range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In' },
+    island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In', map: 'name' },
+    desert: { find: 'Find the desert', mark: MK_SAND, on: 'In', map: 'name' },
+    range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In', map: 'name' },
     peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On' },
   };
   const severalOf = (R) => !!(R.line && R.line.many);
+  const mapCls = (R) => KIND[R.kind].map || 'sea';
   const findOf = (R) => (severalOf(R) && KIND[R.kind].many) || KIND[R.kind].find;
   // A round's mark and name, wherever it is asked by name (the clue card, its row of the day card, Study's postcard of a record)
   const markName = (R) => { const k = KIND[R.kind]; return (k.mark || '') + (k.ink ? '<span class="' + k.ink + '">' + esc(R.name) + '</span>' : esc(R.name)); };
@@ -4064,7 +4165,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (t.it.kind === 'r') {          // a river: lit, and its name by the point shown, until its postcard is delivered (also for a flight carried on)
       t.foot = t.foot || lineFoot(c.lines, 100, bird.lon, bird.lat);
       S.studyLit = { R: t.it.R, keep: () => S.tickets.includes(t) };
-      t.label = riverPin(label(null, t.it.R.say, t.foot, 'sea', 0, null, OVER, here), t.it.R, t.foot, false, null);
+      t.label = riverPin(label(null, t.it.R.say, t.foot, mapCls(t.it.R), 0, null, OVER, here), t.it.R, t.foot, false, null);
       return;
     }
     if (isPoint(t.it)) t.label = label(c, pointName(t.it), p, 'name', 0, c.name, OVER, here);
@@ -6113,7 +6214,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // "Blue Nile", asked the Nile), where a sea's "Acceptable" stands.
     const note = lineRound && right && scored.part && !scored.part[2] ? scored.part[3] : null;          // a stretch of another name (the Blue Nile, asked the Nile): its own name
     if (lineRound) { how = OVER; at = right ? p : T.reveal.to; }
-    const named = lineRound ? label(null, R.say, at, 'sea', GROUND, note, how) : label(R.c, R.name, at, 'name', GROUND, sub, how);
+    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c, R.name, at, 'name', GROUND, sub, how);
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
     if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c, R.name, R.p, 'name', sub, (T.reveal.cap ? 11.5 : 8.5) * view.mk);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
@@ -6450,7 +6551,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // stands it after an incorrect landing, in water's lettering, never across the river (placeNames); the river is lit while its row is picked (drawLit).
     // Until then a river's row was drawn as a city's: a white dot at the middle of its longest line, the name under it.
     const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? (inPlace(T.rounds[i].line, r.land[0], r.land[1]) ? unit(r.land[0], r.land[1]) : lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1])) : null));
-    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line, i }));
+    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line && mapCls(T.rounds[i]) === 'sea', i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
     atlas.from = from; atlas.to = [lon, clamp(lat, -45, 60)]; atlas.k = 0; atlas.secs = 0; S.tour = null; atlas.lon = from[0]; atlas.lat = from[1]; atlas.spin = 0; atlas.idle = 0;
@@ -6607,7 +6708,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const fact = showLandFact(c), f = fitFor({ pts: linePts(c) }, fact);
       if (f) restAt(f); else S.capFit = null;
       S.studyLit = { R: it.R, keep: () => bird.down };
-      riverPin(label(null, it.R.say, p, 'sea', GROUND, note, OVER), it.R, p, true, note);
+      riverPin(label(null, it.R.say, p, mapCls(it.R), GROUND, note, OVER), it.R, p, true, note);
       ring(p, 4, 22, INK, 2.5, 0.45);
     } else if (c.water) {
       S.drops.push({ p, t: S.t });
@@ -9828,7 +9929,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     tqSpotsFit(); tqLine(); tqClueFit(); measure();
   }
 
-  window.birdsEye = { MORE, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
+  window.birdsEye = { MORE, mapCls, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
     idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
