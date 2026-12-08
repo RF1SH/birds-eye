@@ -247,7 +247,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
    got cut off"; measured: 1.3 px of line there against 1.9 on the left and on top) */
 .star { display: inline-block; width: .92em; height: .92em; margin-right: .24em; vertical-align: -.11em; overflow: visible; }
 .star.city { width: .688em; }          /* a city's mark: its box as wide as its ink (17.2 of the symbol's 23) */
-.rvn { color: var(--sea-deep); }          /* a river's name where it is asked (riverClue): the blue of water's lettering, upright (the player's pick, 2026-12-03) */
+.rvn { color: var(--sea-deep); }          /* a river's name where it is asked (KIND's row, markName): the blue of water's lettering, upright (the player's pick, 2026-12-03) */
 
 #bottom { grid-row: 2; display: grid; justify-items: center; min-width: 0; }
 /* Study's results: a fun fact about a location from the flight, on a postcard beside the globe */
@@ -2310,7 +2310,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (flagClue(c)) ITEMS.push({ key: 'f:' + c.id, kind: 'f', c });     // no flag postcard while a flag is disputed, nor for a flag two countries fly
   });
   for (const w of WATERS) ITEMS.push({ key: 's:' + w.id, kind: 's', c: w });
-  // Study's rivers (OPUS-LOCATIONS.md S4; only on a page that has them): a postcard each, by the river's name with its mark (riverClue). c: the river's
+  // Study's rivers (OPUS-LOCATIONS.md S4; only on a page that has them): a postcard each, by the river's name with its mark (markName). c: the river's
   // record (its regions, its countries); R: its round as Day Trip and Ranked ask it (lineAsk), for the parts a delivery shares with them (riverPin, drawLit).
   // b: how hard it is for someone never asked, from its own row (p of 1,000), as a city's.
   for (const L of PLACES) if (L.category === 'river') { const q = Math.min(999, Math.max(1, (L.hard || [100])[0])) / 1000; ITEMS.push({ key: 'r:' + L.id, kind: 'r', c: L, get R() { return L.study || (L.study = lineAsk('river', L)); }, b: +Math.log((1 - q) / q).toFixed(2) }); }          // R when first needed: lineAsk stands further down
@@ -3931,7 +3931,30 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the clue card and the map).
   // The box is the mark's ink (23 of 23): the name stands 24 px from it at 1913 x 1073, as from the capital's symbol.
   const WAVE = '<svg class="star" viewBox="-11.5 -11.5 23 23" aria-hidden="true"><path d="M-10,0 Q-7.5,-6 -5,0 T0,0 T5,0 T10,0" fill="none" stroke="' + SEA + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const riverClue = (R) => WAVE + '<span class="rvn">' + esc(R.name) + '</span>';
+  // WHAT EACH KIND OF ROUND IS CALLED AND MARKED BY: one row a kind (.claude/handoff/OPUS-LOCATIONS.md section 23, slice 2). A location of data/places.json
+  // is asked by its record's category (lineAsk), so a new category is a ROW here and never an "if" at the spots that read it: the clue card (its small line,
+  // its mark and name: tripAsk), a round's row of the day card (clueOf), Study's postcard of a record, the result card's small word (whereOf).
+  //   find    the clue card's small line; many: that line for a record of several (a chain of islands, a group of lakes: the record's own "many")
+  //   mark    stands before the name; ink: the name's own class where it is not the card's ink (a river's blue: .rvn)
+  //   on      the result card's word before the name after a correct landing ("On the Nile River"); onMany: that word for a record of several
+  // The rows country to river are the player's picks, each told where it is read (the clue card's lines; the river: above). The rows marked STAND-IN are
+  // Claude's until the player picks them (the marks from ONE picture of all five; the words where English leaves a doubt): no record of the live page reads
+  // them, a made-up record in tests/smoke.py does.
+  const KIND = {
+    country: { find: 'Find the country' }, flag: { find: 'Find the country' },
+    capital: { find: 'Find the capital', mark: STAR }, capflag: { find: 'Find the capital', mark: STAR },
+    city: { find: 'Find the city', mark: CITY },
+    river: { find: 'Find the river', mark: WAVE, ink: 'rvn', on: 'On' },
+    lake: { find: 'Find the lake', many: 'Find the lakes', ink: 'rvn', on: 'On' },                          // STAND-IN (no mark yet; the name blue as a river's: water)
+    island: { find: 'Find the island', many: 'Find the islands', on: 'On', onMany: 'In' },                  // STAND-IN (no mark yet)
+    desert: { find: 'Find the desert', on: 'In' },                                                          // STAND-IN (no mark yet)
+    range: { find: 'Find the mountain range', on: 'In' },                                                   // STAND-IN (no mark yet)
+    peak: { find: 'Find the mountain', on: 'On' },                                                          // STAND-IN (no mark yet)
+  };
+  const severalOf = (R) => !!(R.line && R.line.many);
+  const findOf = (R) => (severalOf(R) && KIND[R.kind].many) || KIND[R.kind].find;
+  // A round's mark and name, wherever it is asked by name (the clue card, its row of the day card, Study's postcard of a record)
+  const markName = (R) => { const k = KIND[R.kind]; return (k.mark || '') + (k.ink ? '<span class="' + k.ink + '">' + esc(R.name) + '</span>' : esc(R.name)); };
   // The stamp: perforated edge, the bird on blue. The same on every postcard; country stamps belong to the album.
   const STAMP = '<svg class="stamp" viewBox="0 0 30 36" aria-hidden="true">' +
     '<rect x="1.5" y="1.5" width="27" height="33" fill="' + SEA + '" stroke="' + PAPER + '" stroke-width="3" stroke-dasharray="2 2"/>' +
@@ -3962,9 +3985,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       line.appendChild(document.createTextNode(it.city.name));
       addr.appendChild(line);
       node.setAttribute('aria-label', 'City: ' + it.city.name);
-    } else if (it.kind === 'r') {          // a river: its mark and its name, as its clue in Day Trip and Ranked (riverClue)
+    } else if (it.kind === 'r') {          // a river: its mark and its name, as its clue in Day Trip and Ranked (markName)
       const line = document.createElement('span');
-      line.innerHTML = riverClue(it.R);
+      line.innerHTML = markName(it.R);
       addr.appendChild(line);
       node.setAttribute('aria-label', 'River: ' + it.R.name);
     } else {
@@ -5795,9 +5818,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // its own name has no "of": [symbol] Minsk. A city is asked by its mark and its name, as a capital is ([mark]
     // Nagasaki; the mark: CITY). Until 2026-11-15 its country stood beside it, from the first build. The player: "it
     // shouldn't have the country next to it, obviously".
-    // A river: "Find the river" (the small line of both rivers trials, which the player flew), its mark and its name (riverClue).
-    const what = R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, 'A flag') : R.kind === 'flag' ? flagImg(R.c, 'A flag') : R.kind === 'river' ? riverClue(R) : (R.kind === 'capital' ? STAR : R.kind === 'city' ? CITY : '') + esc(R.name);
-    addr.innerHTML = '<span class="kind">' + { country: 'Find the country', flag: 'Find the country', capital: 'Find the capital', capflag: 'Find the capital', city: 'Find the city', river: 'Find the river' }[R.kind] + '</span><span class="what">' + what + '</span>';
+    // A river: "Find the river" (the small line of both rivers trials, which the player flew), its mark and its name (KIND's row: findOf, markName).
+    const what = R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, 'A flag') : R.kind === 'flag' ? flagImg(R.c, 'A flag') : markName(R);
+    addr.innerHTML = '<span class="kind">' + findOf(R) + '</span><span class="what">' + what + '</span>';
     node.appendChild(addr);
     stampOn(node, T, R);
     ticketsEl.replaceChildren(node);
@@ -5898,12 +5921,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // What a landing's card says, without its buttons: where the bird came down, the round's points, and its three parts.
   // `why`: the sentence under the two X's of a wrong landing (ONLY_RIGHT).
+  // The result card's words of where the bird came down. A record's round: the small word of its category's row (KIND: "On", "In"; a record of several its
+  // own), "the" from the record, the name as the record says it. The others as ever: "In Germany", "On Paris" on the spot, "32 km from Paris".
+  const whereOf = (R, r, area) => {
+    if (R.line) { const k = KIND[R.kind]; return (r.right ? ((severalOf(R) && k.onMany) || k.on) + ' ' : exactKm(r.d) + ' from ') + (R.line.the ? 'the ' : '') + R.say; }
+    return area && r.right ? 'In ' + the(R.name) : r.tier === 'spot' ? 'On ' + R.name : exactKm(r.d) + ' from ' + (area ? the(R.name) : R.name);
+  };
   function resultHtml(T, R, r, why) {
     const area = areaRound(R), part = partMax(T, R);
     // a line's round (a river): "On the Nile" when the landing is on it, "97 km from the Nile" when not (the words of the rivers trial
     // the player flew; "the" from the line's record)
-    const where = R.line ? (r.right ? 'On ' : exactKm(r.d) + ' from ') + (R.line.the ? 'the ' : '') + R.say :
-                  area && r.right ? 'In ' + the(R.name) : r.tier === 'spot' ? 'On ' + R.name : exactKm(r.d) + ' from ' + (area ? the(R.name) : R.name);
+    const where = whereOf(R, r, area);
     return '<div class="where"><span class="tick ' + r.tier + '">' + TICK[r.tier] + '</span> ' + esc(where) + '</div><div class="plus ' + (r.right ? 'right' : 'wrong') + '">' + num(r.pts) + '<small>/' + num(roundWorth(T, R)) + '</small></div>' +
       '<div class="parts"><span>Accuracy <b>' + num(r.closeness) + '</b>/' + num(accMax(T, R)) + '</span>' +
       '<span>Speed ' + (r.right ? '<b>' + r.speed + '</b>' : NOT_EARNED) + '/' + part + '</span><span>Energy use ' + (r.right ? '<b>' + r.energy + '</b>' : NOT_EARNED) + '/' + part + '</span></div>' + (why ? '<div class="why">' + ONLY_RIGHT + '</div>' : '');      // always listed, so the card adds up to its total; a wrong landing shows its X where a number was not earned (the player's idea, 2026-11-13: "X out of 20"; 0/20 had read as slow and wasteful, and leaving them off as 74/160 beside 74/200)
@@ -6205,7 +6233,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // again (Singapore). Until 2026-11-15 one line held the clue, the answer and its country under a label of the
   // round's kind, so "Given" headed what was not given (the player, of rounds 3 and 4: "this looks off, doesn't it?
   // ... it's hard to understand what's going on in that"; their pick from a picture).
-  const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : R.kind === 'river' ? riverClue(R) : (R.kind === 'capital' ? STAR : R.kind === 'city' ? CITY : '') + esc(R.name);
+  const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : markName(R);
   const wasOf = (R) => R.kind === 'country' || R.line ? '' :          // a line's round (E1): nothing in gray, as a country's (E2's words)
                         R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
   function givenCell(R) {
@@ -9789,7 +9817,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
   window.birdsEye = { MORE, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
-    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
+    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
