@@ -1953,6 +1953,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   for (const c of PLAY.concat(CONTEXT)) { const o = outline(c.fine); c.hit = o.p; c.b = o.b; c.u = unit(c.lx, c.ly); }
   for (const s of D.seas) { const o = outline(s.rings); s.hit = o.p; s.b = o.b; }
+  // AN AREA OF THE RECORDS (a lake, an island: shape "area"; a desert, a mountain range: "soft"): its lines are closed outlines, and a landing inside
+  // them is on it, as a landing inside a country is in the country. Everything else about it is a line's (a river's): its band of km round the outline,
+  // its nearest point, its lit form. So a line is the same thing with no inside. The outline's test is made the first time it is asked (a country's own:
+  // within), an island in a lake or a lake in an island counted out by the test's even-odd rule.
+  const inPlace = (L, lon, lat) => (L.shape === 'area' || L.shape === 'soft') && within(L.in || (L.in = ((o) => ({ rings: L.lines, hit: o.p, b: o.b }))(outline(L.lines))), lon, lat);
+  const onPlace = (L, lon, lat) => inPlace(L, lon, lat) || nearestOf(L.lines, 100, lon, lat, true).km <= L.km;
   for (const w of WATERS) w.u = unit(w.lx, w.ly);
   // A big outline is slow to test (thousands of corners for one point), so it gets a grid of its own, made the first time a point inside its
   // box is tried: a quarter-degree cell that no ring comes within 0.02 degrees of is wholly inside or wholly outside (counted along the cell's
@@ -2154,7 +2160,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const c = it.c;
     // a water: from another water, up to EDGE km over the line counts (seaEdge says how well); from land, only 30 km offshore
     if (itemShape(it) === 'soft') return seaEdge(it, lon, lat) >= 0;
-    if (itemShape(it) === 'line') return nearestOf(c.lines, 100, lon, lat, true).km <= c.km;          // a river: Day Trip's and Ranked's rule (lineJudge)
+    if (itemShape(it) === 'line') return onPlace(c, lon, lat);          // a river: Day Trip's and Ranked's rule (lineJudge)
     // A capital's postcard must come down inside the capital's circle, whatever country that is (as in Day Trip and
     // Ranked; until 2026-11-15 only in the capital's own country or at sea, or within 15 km)
     if (isPoint(it)) return kmBetween(lon, lat, ...pointLL(it)) <= pointKm(it);
@@ -5429,7 +5435,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // A LINE (a river) is an area too, its band of R.km (58 km) round the line (the player's pick "As a country"): the flight ends at the band's nearest point,
   // R.km from the line's nearest corner point toward where the round begins, and where the round begins when that is in the band.
   function lineGoal(R, lon, lat) {
-    if (nearestOf(R.line.lines, 100, lon, lat, true).km <= R.km) return [lon, lat];
+    if (inPlace(R.line, lon, lat) || nearestOf(R.line.lines, 100, lon, lat, true).km <= R.km) return [lon, lat];
     let best = Infinity, at = [R.lon, R.lat];
     for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const d = kmBetween(lon, lat, l[i] / 100, l[i + 1] / 100); if (d < best) { best = d; at = [l[i] / 100, l[i + 1] / 100]; } }
     return lonLat(slerp(unit(at[0], at[1]), unit(lon, lat), R.km / best));
@@ -5864,7 +5870,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // country's fall (TRIP_K) from the band's edge, and its floor for a landing in a country of the line's own regions. d: how far from the line itself
   // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own, the one name shown]: for the note).
   function lineJudge(R, lon, lat) {
-    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = n.km <= R.km, at = locationAt(lon, lat);
+    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = n.km <= R.km || inPlace(L, lon, lat), at = locationAt(lon, lat);
     const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
     return { right: on, d: on ? 0 : n.km, share: on ? 1 : liftBy(Math.exp(-Math.max(0, n.km - R.km - 1) / TRIP_K), same ? IN_REGION : 0), part: on ? L.parts[L.f[n.k][0]] : null };
   }
@@ -5969,7 +5975,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const scored = landingScore(T, R, lon, lat, took, used), { right, d, tier, closeness, speed, energy, pts } = scored;
     T.score += pts;
     T.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
-    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? lineFoot(R.line.lines, 100, lon, lat) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)) } });
+    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)) } });
     T.results[T.results.length - 1].at = here.name || 'Open ocean';
     Object.assign(T.results[T.results.length - 1], { path: (T.trk || []).concat([[lon, lat, 0]]), from: T.from.slice(), goal: T.goal.slice(), land: [lon, lat] }); T.trk = null;
     // Ranked: a correct landing gives back what the flight cost, up to the cheapest flight and 1 more (ENERGY_BACK: the
@@ -6402,7 +6408,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // carried to a line in E3), so its answer is no spot: no city's dot and no middle. Its name stands by the river's nearest point to the landing, where E3
     // stands it after an incorrect landing, in water's lettering, never across the river (placeNames); the river is lit while its row is picked (drawLit).
     // Until then a river's row was drawn as a city's: a white dot at the middle of its longest line, the name under it.
-    const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1]) : null));
+    const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? (inPlace(T.rounds[i].line, r.land[0], r.land[1]) ? unit(r.land[0], r.land[1]) : lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1])) : null));
     atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line, i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
