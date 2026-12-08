@@ -246,7 +246,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
    player, 2026-11-18, of the FAQ's Berlin and Astana: "cut off at the bottom and on the right side ... almost like in a box that
    got cut off"; measured: 1.3 px of line there against 1.9 on the left and on top) */
 .star { display: inline-block; width: .92em; height: .92em; margin-right: .24em; vertical-align: -.11em; overflow: visible; }
-.star.city { width: .688em; }          /* a city's mark: its box as wide as its ink (17.2 of the symbol's 23) */
+.star.city { width: .688em; }
+.star.peak { width: .888em; } .star.range { width: .904em; } .star.sand { width: .888em; } .star.lake { width: .84em; } .star.island { width: .936em; }          /* the five marks of the new categories (MK_PEAK ... MK_ISLAND): each box as wide as its ink too */          /* a city's mark: its box as wide as its ink (17.2 of the symbol's 23) */
 .rvn { color: var(--sea-deep); }          /* a river's name where it is asked (KIND's row, markName): the blue of water's lettering, upright (the player's pick, 2026-12-03) */
 
 #bottom { grid-row: 2; display: grid; justify-items: center; min-width: 0; }
@@ -3931,25 +3932,37 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the clue card and the map).
   // The box is the mark's ink (23 of 23): the name stands 24 px from it at 1913 x 1073, as from the capital's symbol.
   const WAVE = '<svg class="star" viewBox="-11.5 -11.5 23 23" aria-hidden="true"><path d="M-10,0 Q-7.5,-6 -5,0 T0,0 T5,0 T10,0" fill="none" stroke="' + SEA + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // THE MARKS OF THE FIVE NEW CATEGORIES (the player's picks by button, 2026-12-08, from pictures of the clue cards beside the star, the ring and the wave: "Four, desert
+  // again" for the peak, the range, the lake and the island; then "The dots" for the desert, over a cactus, a camel and no mark, after three drawn dunes read as a
+  // rain cloud, a wedge and a person). The family's rule is Claude's: a mark is how a map draws the thing. A peak: the map's triangle (OpenStreetMap's peak, Maki's
+  // mountain), a snow cap cut in. A range: three summits. A desert: the dots a printed map draws sand with. A lake: water in the map's blue with a shore of bays and
+  // two ripples; its name blue, as a river's. An island: land over a wave of the map's blue. Each box as wide as its ink (.star.peak ...): the name stands 24 px from
+  // every mark at 1913 x 1073, as from the capital's symbol (measured by ink at three windows: .claude/handoff/audit/loc/marks/mm2.py).
+  const MK_PEAK = '<svg class="star peak" viewBox="-11.1 -11.5 22.2 23" aria-hidden="true"><path d="M0,-8.5 L10,8.5 L-10,8.5 Z" fill="' + INK + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/><path d="M0,-5.8 L3.2,-0.4 L1.6,-1.8 L0,0.2 L-1.6,-1.8 L-3.2,-0.4 Z" fill="' + PAPER + '"/></svg>';
+  const MK_RANGE = '<svg class="star range" viewBox="-11.3 -11.5 22.6 23" aria-hidden="true"><path d="M-10.3,7.8 L-6.3,-1.6 L-3.6,3.6 L0.4,-8.2 L4.4,3 L6.8,-2.6 L10.3,7.8 Z" fill="' + INK + '" stroke="' + INK + '" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const MK_SAND = '<svg class="star sand" viewBox="-11.1 -11.5 22.2 23" aria-hidden="true">' + [[-6.9, -4.4, 1.3], [-2.5, -5.6, 1.55], [3, -4.3, 1.35], [7.7, -5.2, 1.2], [-9.7, 0.2, 1.35], [-5.1, -0.6, 1.6], [-0.2, 0.4, 1.45], [4.8, 0.9, 1.65], [9.7, -0.7, 1.3], [-7.6, 4.6, 1.45], [-2.7, 5.4, 1.3], [2.3, 4.6, 1.55], [7.4, 4.9, 1.3]]
+    .map(([x, y, r]) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + INK + '"/>').join('') + '</svg>';
+  const MK_LAKE = '<svg class="star lake" viewBox="-10.5 -11.5 21 23" aria-hidden="true"><path d="M-10.2,1 C-10.6,-3.6 -7.4,-7.4 -2.8,-7 C-0.2,-6.8 1.2,-4.6 3.6,-5.4 C6.6,-6.4 10,-4.6 10.3,-0.8 C10.6,3 8,7 4,7.2 C1.4,7.3 0.2,5.2 -2.4,5.8 C-6.2,6.8 -9.9,5 -10.2,1 Z" fill="' + SEA + '"/><path d="M-6.2,-1.6 q1.6,-2 3.2,0 t3.2,0 M-0.6,2.6 q1.6,-2 3.2,0 t3.2,0" fill="none" stroke="' + PAPER + '" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  const MK_ISLAND = '<svg class="star island" viewBox="-11.7 -11.5 23.4 23" aria-hidden="true"><path d="M-7.4,0 C-5,-4 -3,-8 -0.6,-8.2 C2,-8.4 4.6,-3.6 7.4,0 Z" fill="' + INK + '" stroke="' + INK + '" stroke-width="1.4" stroke-linejoin="round"/><path d="M-10,5 Q-7.5,0.8 -5,5 T0,5 T5,5 T10,5" fill="none" stroke="' + SEA + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
   // WHAT EACH KIND OF ROUND IS CALLED AND MARKED BY: one row a kind (.claude/handoff/OPUS-LOCATIONS.md section 23, slice 2). A location of data/places.json
   // is asked by its record's category (lineAsk), so a new category is a ROW here and never an "if" at the spots that read it: the clue card (its small line,
   // its mark and name: tripAsk), a round's row of the day card (clueOf), Study's postcard of a record, the result card's small word (whereOf).
   //   find    the clue card's small line; many: that line for a record of several (a chain of islands, a group of lakes: the record's own "many")
   //   mark    stands before the name; ink: the name's own class where it is not the card's ink (a river's blue: .rvn)
   //   on      the result card's word before the name after a correct landing ("On the Nile River"); onMany: that word for a record of several
-  // The rows country to river are the player's picks, each told where it is read (the clue card's lines; the river: above). The rows marked STAND-IN are
-  // Claude's until the player picks them (the marks from ONE picture of all five; the words where English leaves a doubt): no record of the live page reads
-  // them, a made-up record in tests/smoke.py does.
+  // The rows country to river are the player's picks, each told where it is read (the clue card's lines; the river: above). The five new rows: their MARKS are the
+  // player's picks (MK_PEAK ... MK_ISLAND, above); their WORDS are Claude's, seen by the player on the pictures the marks were picked from and not asked apart. No record of
+  // the live page reads these rows yet, a made-up record in tests/smoke.py does.
   const KIND = {
     country: { find: 'Find the country' }, flag: { find: 'Find the country' },
     capital: { find: 'Find the capital', mark: STAR }, capflag: { find: 'Find the capital', mark: STAR },
     city: { find: 'Find the city', mark: CITY },
     river: { find: 'Find the river', mark: WAVE, ink: 'rvn', on: 'On' },
-    lake: { find: 'Find the lake', many: 'Find the lakes', ink: 'rvn', on: 'On' },                          // STAND-IN (no mark yet; the name blue as a river's: water)
-    island: { find: 'Find the island', many: 'Find the islands', on: 'On', onMany: 'In' },                  // STAND-IN (no mark yet)
-    desert: { find: 'Find the desert', on: 'In' },                                                          // STAND-IN (no mark yet)
-    range: { find: 'Find the mountain range', on: 'In' },                                                   // STAND-IN (no mark yet)
-    peak: { find: 'Find the mountain', on: 'On' },                                                          // STAND-IN (no mark yet)
+    lake: { find: 'Find the lake', many: 'Find the lakes', mark: MK_LAKE, ink: 'rvn', on: 'On' },              // the name blue as a river's: water
+    island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In' },
+    desert: { find: 'Find the desert', mark: MK_SAND, on: 'In' },
+    range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In' },
+    peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On' },
   };
   const severalOf = (R) => !!(R.line && R.line.many);
   const findOf = (R) => (severalOf(R) && KIND[R.kind].many) || KIND[R.kind].find;
