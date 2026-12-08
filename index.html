@@ -1960,7 +1960,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // within), an island in a lake or a lake in an island counted out by the test's even-odd rule.
   const hasInside = (L) => L.shape === 'area' || L.shape === 'soft';          // a record whose outline closes round an inside: a lake, an island, a desert, a mountain range
   const inPlace = (L, lon, lat) => hasInside(L) && within(L.in || (L.in = ((o) => ({ rings: L.lines, hit: o.p, b: o.b }))(outline(L.lines))), lon, lat);
-  const onPlace = (L, lon, lat) => inPlace(L, lon, lat) || nearestOf(L.lines, 100, lon, lat, true).km <= L.km;
+  // AN ISLAND'S OWN WATERS (2026-12-08; the player's pick of that day for a small island, "22 km of water (Recommended)", asked as the game's rule for small
+  // island countries): the record's zone, rings made by tools/build_places.py with the island countries' own rule (tools/build_zones.py: 22 km out from its
+  // coasts, the water between a chain's islands, half-way to a neighbor's land, never another land). A landing in the sea inside them is on the island; a
+  // landing on another land never is (Java lies 3 km from Bali). The line is not drawn (a stand-in of Claude's: an island country's is).
+  const inWaters = (L, lon, lat) => !!L.zone && within(L.wet || (L.wet = ((o) => ({ rings: L.zone, hit: o.p, b: o.b }))(outline(L.zone))), lon, lat) && !!regionAt(lon, lat).sea;
+  // ON a record: inside its outline, in its own waters, or within its band of km (n: its nearest point where the caller has it)
+  const onPlace = (L, lon, lat, n) => inPlace(L, lon, lat) || inWaters(L, lon, lat) || (n || nearestOf(L.lines, 100, lon, lat, true)).km <= L.km;
   for (const w of WATERS) w.u = unit(w.lx, w.ly);
   // A big outline is slow to test (thousands of corners for one point), so it gets a grid of its own, made the first time a point inside its
   // box is tried: a quarter-degree cell that no ring comes within 0.02 degrees of is wholly inside or wholly outside (counted along the cell's
@@ -5583,7 +5589,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // A LINE (a river) is an area too, its band of R.km (58 km) round the line (the player's pick "As a country"): the flight ends at the band's nearest point,
   // R.km from the line's nearest corner point toward where the round begins, and where the round begins when that is in the band.
   function lineGoal(R, lon, lat) {
-    if (inPlace(R.line, lon, lat) || nearestOf(R.line.lines, 100, lon, lat, true).km <= R.km) return [lon, lat];
+    if (onPlace(R.line, lon, lat)) return [lon, lat];
     let best = Infinity, at = [R.lon, R.lat];
     for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const d = kmBetween(lon, lat, l[i] / 100, l[i + 1] / 100); if (d < best) { best = d; at = [l[i] / 100, l[i + 1] / 100]; } }
     return lonLat(slerp(unit(at[0], at[1]), unit(lon, lat), R.km / best));
@@ -6018,7 +6024,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // country's fall (TRIP_K) from the band's edge, and its floor for a landing in a country of the line's own regions. d: how far from the line itself
   // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own, the one name shown]: for the note).
   function lineJudge(R, lon, lat) {
-    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = n.km <= R.km || inPlace(L, lon, lat), at = locationAt(lon, lat);
+    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = onPlace(L, lon, lat, n), at = locationAt(lon, lat);
     const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
     return { right: on, d: on ? 0 : n.km, share: on ? 1 : liftBy(Math.exp(-Math.max(0, n.km - R.km - 1) / TRIP_K), same ? IN_REGION : 0), part: on ? L.parts[L.f[n.k][0]] : null };
   }
