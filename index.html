@@ -2752,6 +2752,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     wrong: { fill: BAD, sub: INK },          // the name wears the verdict; a line under it (the capital) is a fact about the place, in ink
     helped: { fill: PAPER, stroke: INK },
     sea: { italic: true, weight: 600, fill: PAPER, stroke: SEA_DEEP, track: '0.02em' },
+    land: { italic: true, weight: 600, track: '0.02em' },          // an island, a desert, a mountain range: ink italics (the player's pick of 2026-12-08, "Italics", after flying the trial page of the first real records)
     wrongsea: { italic: true, weight: 600, fill: BAD, track: '0.02em' },
     gain: { fill: GOOD, size: 14 },
     loss: { fill: BAD, size: 14 },
@@ -3945,7 +3946,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the bird, going with the look-around as a country's light does. Thinner with the map (the player's pick of 2026-12-03 for the river's line), never under
   // LIT_LEAST of its width on the ground. Traced as a country's bold border is (drawOutlines): a point nearer than 1 px to the last is left out, and only
   // when the view has moved.
-  const LIT_W = 5, LIT_EDGE = 3, LIT_LEAST = 0.45, LIT_HALF = (LIT_W + LIT_EDGE) / 2;
+  const LIT_W = 5, LIT_EDGE = 3, LIT_LEAST = 0.45, LIT_HALF = (LIT_W + LIT_EDGE) / 2, LIT_PALE = 0.45;          // LIT_PALE: how much paper lies over a pale inside (the trial page's, as flown)
   // On a results globe (Flight stats, the day's card) the river of the row picked is lit the same way, while that row is picked (the third check, row 2).
   function drawLit() {
     const sl = S.game === 'study' && S.mode === 'fly' && S.studyLit ? (S.studyLit.keep() ? S.studyLit : (S.studyLit = null)) : null;          // Study: a river delivered, or shown the way
@@ -3968,8 +3969,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     const z = Math.max(LIT_LEAST, Math.min(1, view.H0 / cam.H));
     ctx.save(); ctx.globalAlpha = veil * (over ? 1 - S.blend : 1); ctx.lineJoin = ctx.lineCap = 'round';          // on a results globe it comes and goes with the names
-    ctx.strokeStyle = INK; ctx.lineWidth = (LIT_W * z + LIT_EDGE) * view.mk; ctx.stroke(v.lit);
-    ctx.strokeStyle = PAPER; ctx.lineWidth = LIT_W * z * view.mk; ctx.stroke(v.lit);
+    // An area's light by its category (KIND's column "lit", the player's rule of 2026-12-08): a lake's inside pale under the river's white line; a desert's
+    // and a mountain range's inside pale within a dotted ink line; an island in a country's bold border; a river the white line alone.
+    const form = (hasInside(R.line) && KIND[R.kind] && KIND[R.kind].lit) || 'line';
+    if (form === 'soft' || form === 'water') { const a = ctx.globalAlpha; ctx.fillStyle = PAPER; ctx.globalAlpha = a * LIT_PALE; ctx.fill(v.lit, 'evenodd'); ctx.globalAlpha = a; }
+    if (form === 'soft') { ctx.lineCap = 'butt'; ctx.setLineDash([2 * view.mk, 3 * view.mk]); ctx.strokeStyle = INK; ctx.lineWidth = 1.5 * view.mk; ctx.stroke(v.lit); ctx.setLineDash([]); }
+    else if (form === 'border') { ctx.strokeStyle = INK; ctx.lineWidth = OUTLINE * view.mk; ctx.stroke(v.lit); }
+    else { ctx.strokeStyle = INK; ctx.lineWidth = (LIT_W * z + LIT_EDGE) * view.mk; ctx.stroke(v.lit); ctx.strokeStyle = PAPER; ctx.lineWidth = LIT_W * z * view.mk; ctx.stroke(v.lit); }
     ctx.restore();
   }
   // The lit river's points on the screen, about every 12 px along it (and each line's ends): the side of the bird the name of where you came down takes is
@@ -4066,12 +4072,17 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     capital: { find: 'Find the capital', mark: STAR }, capflag: { find: 'Find the capital', mark: STAR },
     city: { find: 'Find the city', mark: CITY },
     river: { find: 'Find the river', mark: WAVE, ink: 'rvn', on: 'On' },
-    lake: { find: 'Find the lake', many: 'Find the lakes', mark: MK_LAKE, ink: 'rvn', on: 'On' },              // the name blue as a river's: water
-    island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In', map: 'name' },
-    desert: { find: 'Find the desert', mark: MK_SAND, on: 'In', map: 'name' },
-    range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In', map: 'name' },
+    lake: { find: 'Find the lake', many: 'Find the lakes', mark: MK_LAKE, ink: 'rvn', on: 'On', lit: 'water' },              // the name blue as a river's: water
+    island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In', map: 'land', lit: 'border' },
+    desert: { find: 'Find the desert', mark: MK_SAND, on: 'In', map: 'land', lit: 'soft' },
+    range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In', map: 'land', lit: 'soft' },
     peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On', map: 'name', pin: { half: 11.5, draw: (x, y, u) => peakAt(x, y, u) } },          // pin: the mark of its clue on the map (Claude's reading of the marks' rule, a mark is how a map draws the thing; not asked)
   };
+  // The table's columns "map" and "lit" are the player's picks of 2026-12-08, by button after flying the trial page of the first real records. map: the
+  // lettering of the name on the map ('land': ink italics for an island, a desert, a mountain range; a mountain's stays a city's; water's by default).
+  // lit: how a found area is lit (drawLit), their own rule, typed: "Pale fill, with a dotted line, for deserts and mountain ranges (land areas that are
+  // relatively amorphous and travel across border lines should be as such). Pale fill, with a bold white line, for lakes (keeping bodies of water
+  // consistent). bold border as a country is, for islands (treating distinct land areas as a country)."
   const severalOf = (R) => !!(R.line && R.line.many);
   const mapCls = (R) => KIND[R.kind].map || 'sea';
   const findOf = (R) => (severalOf(R) && KIND[R.kind].many) || KIND[R.kind].find;
@@ -5506,6 +5517,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const spotAsk = (kind, L) => ({ kind, shape: 'point', spot: L, home: (L.countries || []).map((id) => byId.get(id)).filter(Boolean), km: L.km, hard: L.hard || [100, 50], p: unit(L.lon, L.lat), lon: L.lon, lat: L.lat, name: L.name, say: L.say || L.name });
   // A record's round, by the record's shape: a point's, or one judged by its lines (a river; a lake, an island, a desert, a mountain range)
   const placeAsk = (kind, L) => (L.shape === 'point' ? spotAsk(kind, L) : lineAsk(kind, L));
+  // UNDER A FOUND MOUNTAIN'S NAME: ITS COUNTRY, AS A CITY (the player's pick of 2026-12-08, "Its country, as a city", after flying the trial page): one country
+  // with its flag, as a city wears its country's; two at its point (Mont Blanc: Italy and France) both names and no flag, as the page showed it. An incorrect
+  // landing in one of them is then not named a second time by the bird (a city's round names none there either).
+  const homeFlag = (R) => (R.spot && R.home.length === 1 ? R.home[0] : null);
+  const homeSub = (R) => (R.spot && R.home.length ? R.home.map((c) => c.name).join(' and ') : null);
   const recOf = (R) => R.line || R.spot || null;          // the record a round was made from, if any
   // A ROUND'S IDENTITY (E1 of the new locations): a line's round (a river) has no country; it is known by its record's id ("river:nile"),
   // every other round by its country's id, as until now. A round's row of results names its country and flag's code, '' for a line's round,
@@ -6178,7 +6194,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     tutorBar();
     measure();
     // the names, once the result's card is measured: where the view rests is worked out for the room over that card
-    const namesW = !right && here.name && (here.sea || here.c !== R.c), W = namesW && !here.sea ? here.c : null;
+    const namesW = !right && here.name && (here.sea || (here.c !== R.c && !(R.spot && R.home.includes(here.c)))), W = namesW && !here.sea ? here.c : null;
     // a country asked: the capitals at their locations, and where the view rests (tripCaps); before the names, as in Study
     const wArgs = [here.sea ? null : here.c, here.name, here.sea ? 'wrongsea' : 'wrong', here.sea ? null : underName(here)];
     const first = fx.length, caps = countryRound || lineRound ? tripCaps(R, W, right, namesW ? nameRoom(...wArgs) : 0, namesW ? nameSide(...wArgs) : 0) : NO_CAPS;
@@ -6241,10 +6257,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const note = lineRound && right && scored.part && !scored.part[2] ? scored.part[3] : null;          // a stretch of another name (the Blue Nile, asked the Nile): its own name
     if (lineRound) { how = OVER; at = right ? p : T.reveal.to; }
     const pinHalf = (T.reveal.pin ? T.reveal.pin.half : T.reveal.cap ? 11.5 : 8.5) * view.mk;          // how far the answer's mark reaches from its spot: a record's own (a peak's), the capital's symbol, the city's ring
-    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || null, R.name, at, R.spot ? mapCls(R) : 'name', GROUND, sub, how);          // a point's record (a peak): no country, so no flag and nothing under its name
+    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || homeFlag(R), R.name, at, R.spot ? mapCls(R) : 'name', GROUND, sub || homeSub(R), how);          // a point's record (a peak): its country as a city's (homeFlag, homeSub)
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
-    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || null, R.name, R.p, R.spot ? mapCls(R) : 'name', sub, pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
+    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || homeFlag(R), R.name, R.p, R.spot ? mapCls(R) : 'name', sub || homeSub(R), pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
     T.after = S.t + Math.max(1.2, (!countryRound && !lineRound ? away : caps.secs === null ? lookAt(R.p) : caps.secs) + 0.3);          // a country asked: the view rests (tripCaps), or goes to the answer and comes back
   }
   // The line from where you came down to the answer, and the circle that counted. A country has neither: anywhere in it
