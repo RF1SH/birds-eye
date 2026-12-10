@@ -1119,7 +1119,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
           <div class="ill"><svg width="48" height="44" viewBox="-17 -22 48 44" aria-hidden="true"><path d="M16,0 L-9,-8.5 L-4,0 L-9,8.5 Z" transform="scale(1.4)" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
           <p>Three incorrect landings in a row will reveal the destination.</p>
           <div class="ill at-home"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><path d="M3.5 22.3 l3.9 4.3 l7.3 -8.8" fill="none" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.5 22 H35.5" stroke="var(--ink-soft)" stroke-width="1.4" stroke-dasharray="2 3" stroke-linecap="round"/><path d="M41.3 22.3 l3.9 4.3 l7.3 -8.8" fill="none" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <p class="at-home">A country found at the first try twice, about 2 weeks apart, is mastered.</p>
+          <p class="at-home">A country found at the first try twice, days apart, is&nbsp;mastered.</p>
         </div>
       </section>
       <section data-for="free">
@@ -2225,6 +2225,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // found (fewer than 5 of 8), the next postcard is one known well (nextItem); with fewer than FEW_FROM results on
   // file, the share counts as met.
   const LATELY = 8, FEW = 0.6, FEW_FROM = 4;
+  const KNOWN_EVERY = 4;      // at most 1 postcard in this many is one known well that is due (nextItem)
   const FLOWN = 300;          // rows kept of how Study postcards were flown (deliver)
   const KEY = 'birds-eye-world-1';
   // r: rivers, only on a page that has them (data/places.json, put in when rivers go live)
@@ -2486,8 +2487,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       return null;
     };
     const L = save.lately, few = L.length >= FEW_FROM && L.reduce((a, b) => a + b, 0) / L.length < FEW;
-    const it = few ? aKnown() || work() : work() || aKnown();
-    if (it) return it;
+    // A DUE POSTCARD KNOWN WELL, AT MOST 1 POSTCARD IN 4 (the player's pick of 2026-12-10, "At most 1 in 4 (Recommended)", over 1 in 5, a turn
+    // in the work, and the rule until then). Until then a postcard known well came only as the rest above or when the work had nothing left: a
+    // player who finds most postcards was not asked a second time while new ones were left, so the better a player, the later a country
+    // counted as mastered. Flown by computer players who learn and forget (PLAN, THE WHOLE LIST 6; .claude/handoff/audit/sd8108613), the whole
+    // world, everything ticked, 40 postcards a day: after 30 days a top player had 23 countries mastered and an average player 44; with this
+    // rule the top player has 82, and the average player's and the beginner's postcards do not change. S.sinceKnown: the postcards dealt
+    // since the last one known well (by any route); not in the save: after a reload the first due one may come at once.
+    const dueKnown = (S.sinceKnown === undefined || S.sinceKnown >= KNOWN_EVERY - 1) && knownDue.length ? pick(knownDue, overdue) : null;
+    const it = dueKnown || (few ? aKnown() || work() : work() || aKnown());
+    if (it) { S.sinceKnown = memOf(it).box >= 3 ? 0 : (S.sinceKnown === undefined ? 1 : S.sinceKnown + 1); return it; }
     // nothing new, nothing due and nothing known well: whatever is likeliest to have been forgotten
     if (!met.length) return pool[0];
     return met.reduce((a, b) => (recall(memOf(a), now) <= recall(memOf(b), now) ? a : b));
