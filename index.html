@@ -2314,7 +2314,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (typeof got.sound === 'boolean') save.sound = got.sound;
     if (Number.isFinite(got.endless)) save.endless = got.endless;
     if (Number.isFinite(got.games) && got.games >= 0) save.games = got.games;
-    if (got.asked && typeof got.asked === 'object') for (const k in got.asked) if (/^[A-Z]{3}$/.test(k) && Number.isFinite(got.asked[k])) save.asked[k] = got.asked[k];
+    // Ranked's rest (save.asked): a country by its id, a record of PLACES (a river, a lake ...) by its record's id, "river:nile" (since 2026-12-15: until
+    // then only a country's key was kept, and a river's rest was lost at every reload). PLACES is read above this point of the load.
+    if (got.asked && typeof got.asked === 'object') { const ids = new Set(PLACES.map((L) => L.id)); for (const k in got.asked) if ((/^[A-Z]{3}$/.test(k) || ids.has(k)) && Number.isFinite(got.asked[k])) save.asked[k] = got.asked[k]; }
     const rk = got.ranked;
     if (rk && Number.isFinite(rk.score) && Number.isFinite(rk.energy) && Array.isArray(rk.rounds) && Array.isArray(rk.results) && Array.isArray(rk.at) && Array.isArray(rk.used)) save.ranked = rk;
     if (got.skill && got.skill.k && got.skill.r) save.skill = got.skill;
@@ -6379,6 +6381,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const logit = (p) => { const q = clamp(p, 1e-4, 1 - 1e-4); return Math.log(q / (1 - q)); };
   const rankedLevel = (n) => Math.max(logit(RANKED_START) - RANKED_STEP * Math.min(n, RANKED_BEND) - RANKED_SLOW * Math.max(0, n - RANKED_BEND), logit(RANKED_FLOOR));
   let rankedPool = null;          // every round Ranked can ask, by kind, each with its level
+  const RANKED_PLACES = ['river', 'island', 'lake', 'range', 'desert', 'peak'];          // the categories of PLACES Ranked asks, a pool each, in this order after the five
   function rankedRounds() {
     if (!rankedPool) {
       const entry = (R) => ({ kind: R.kind, c: R.c, x: R.city || null, lv: logit(landedBy(R) / 1000) });
@@ -6386,8 +6389,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         PLAY.filter(capFlagClue).map((c) => entry(pointAsk('capflag', c))), KNOWN.map((x) => entry(cityAsk(x)))];
       // A RIVER (S3; OPUS-LOCATIONS.md section 21): a pool of its own, each river by its own [p, x] (lv as a country's), keyed by its id where a country's is
       // its id; cs: the countries it runs through (RANKED_BLOCK). None on a page without the places (nothing changes there).
-      const rivers = PLACES.filter((L) => L.category === 'river' && L.hard).map((L) => ({ kind: 'river', c: { id: L.id }, L, cs: L.countries || [], lv: logit(lineAsk('river', L).hard[0] / 1000) }));
-      if (rivers.length) rankedPool.push(rivers);
+      // Since piece 2 of the new locations (2026-12-15) every category of PLACES has a pool of its own, after the five, in this order: river, island, lake,
+      // range, desert, peak; each holds that category's records that have a [p, x], in PLACES' own order, each entry a river's entry with its own category
+      // (lv from its round's own row: placeAsk, a peak's round by its point); cs: every country of its record (a record with no country blocks nothing). A
+      // category with no record on a page pushes no pool.
+      for (const cat of RANKED_PLACES) {
+        const q = PLACES.filter((L) => L.category === cat && L.hard).map((L) => ({ kind: cat, c: { id: L.id }, L, cs: L.countries || [], lv: logit(placeAsk(cat, L).hard[0] / 1000) }));
+        if (q.length) rankedPool.push(q);
+      }
     }
     return rankedPool;
   }
@@ -6396,6 +6405,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the five together; the five share the rest alike, as they always did (one draw, as before: with no rivers the deal is today's). (Weighed by size, the five
   // would also have changed among themselves, cities about 1 round more in 20: not on the button, so not done.) RANKED_BLOCK: a river and the countries it runs
   // through are not both asked in one run (the player's pick the same minute, "Never both": Day Trip's rule, the Nile and Egypt never share a day).
+  // THE NEW LOCATIONS (the player's pick by button, 2026-12-10, "By list size (Recommended)": "4 of 20 rounds are new locations. Countries by name or by flag:
+  // 9 of 20 rounds (10 today)."; built 2026-12-15): islands, lakes, mountain ranges, deserts and single mountains come as the rivers do, each category by the
+  // number of its locations, by this same rule unchanged (audit/s34da6ee9/seats/rseat.py, its option R1, measured over 300 games). RANKED_BLOCK holds for
+  // every record as for a river: a location and a country of its record are not both asked in one run (the Sahara's record names 18 countries, Mount Fuji's one).
   const RANKED_BLOCK = true;
   function rankedKind(pool) {
     const five = pool.slice(0, 5), more = pool.slice(5), n5 = five.reduce((a, q) => a + q.length, 0);
@@ -6413,7 +6426,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const take = (e) => {
       T.used.add(e.c.id); asked[e.c.id] = game;
       if (e.x) T.used.add(cityKey(e));
-      if (e.L) { if (RANKED_BLOCK) for (const id of e.cs) T.used.add(id); return lineAsk('river', e.L); }
+      if (e.L) { if (RANKED_BLOCK) for (const id of e.cs) T.used.add(id); return placeAsk(e.kind, e.L); }          // a record's round by its shape (a river's, an area's, a peak's)
       return e.x ? cityAsk(e.x) : e.kind === 'country' || e.kind === 'flag' ? areaAsk(e.kind, e.c) : pointAsk(e.kind, e.c);
     };
     const free = (e) => !T.used.has(e.c.id) && !(last && last.c === e.c) && !(e.x && T.used.has(cityKey(e))) && !(RANKED_BLOCK && e.L && e.cs.some((id) => T.used.has(id)));
@@ -6465,7 +6478,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // round's kind, so "Given" headed what was not given (the player, of rounds 3 and 4: "this looks off, doesn't it?
   // ... it's hard to understand what's going on in that"; their pick from a picture).
   const clueOf = (R) => R.kind === 'capflag' ? STAR + '<span class="of">of</span>' + flagImg(R.c, '') : R.kind === 'flag' ? flagImg(R.c, '') : markName(R);
-  const wasOf = (R) => R.kind === 'country' || recOf(R) ? '' :          // a record's round (E1): nothing in gray, as a country's (E2's words)
+  // A point's record (a mountain): its country in gray as a city's, both names where two meet at its point (homeSub; the player's pick of 2026-12-08, "Its country,
+  // as a city"; until 2026-12-15 nothing). Every other record's round (a river, a lake, an island, a desert, a mountain range): its name alone.
+  const wasOf = (R) => R.spot ? homeSub(R) || '' : R.kind === 'country' || recOf(R) ? '' :          // a record's round (E1): nothing in gray, as a country's (E2's words)
                         R.kind === 'flag' ? R.c.name : R.c.name === R.name ? (R.kind === 'capflag' ? R.name : '') : R.kind === 'capflag' ? R.name + ', ' + R.c.name : R.c.name;
   function givenCell(R) {
     const was = wasOf(R);
@@ -6741,7 +6756,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!r) return cell(X, ['Not reached']);
     if (r.at === 'Not finished') return cell(X, ['Not finished']);
     const area = areaRound(R);
-    const at = !r.right && r.at && (!R.c || r.at !== R.c.name) ? '<b class="at">' + esc(r.at) + '</b>' : '';
+    // A point's record (a mountain) has no country of its own (c) but its home (spotAsk): a landing in any of them is in "the answer's own country", as a
+    // city's in its country (the player's pick of 2026-12-08, "Its country, as a city"; until 2026-12-15 this row named Japan for a landing in Japan, asked Mount Fuji).
+    const own = R.spot ? R.home.some((c) => c.name === r.at) : !!R.c && r.at === R.c.name;
+    const at = !r.right && r.at && !own ? '<b class="at">' + esc(r.at) + '</b>' : '';
     const km = shapeOf(R) !== 'point' && r.right ? '' : '<span class="km">' + exactKm(r.d) + '</span> away';
     return cell(r.right ? '<span class="tick right">\u2713</span>' : X, [at && km ? at + ',' : at, km].filter(Boolean));
   }
