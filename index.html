@@ -2639,6 +2639,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const FLASH = 1.2;           // seconds the place you land on stays lit
   const LOOK = 2.4;            // seconds the view pulls back to show where a capital is, or where you are being shown
   const IDLE_SLEEP = 45;       // seconds on the ground with no key pressed before the bird dozes off. It sleeps on: nothing pauses on the ground (until 2026-11-20 the game paused itself after 300, "Fast asleep")
+  // The flap's mark in the air, a sweep: at each wing beat one curved line a wing runs back from near its tip and fades (the owner's pick, 2026-12-16, with their
+  // hands on the flap trial page: "One curve", "Medium", the wingtip streaks "On"; the design and its rules: .claude/handoff/audit/s7876d14a/flap/DESIGN.md, sections 2
+  // and 3, built as that trial page drew it). Until then a pair of circles slid back from the wingtips every 0.15 s, out of step with the wings. A sweep is born as
+  // bird.beat passes pi/2 (the wings close fastest) and on the first flapping frame, never within SWEEP_GAP seconds of the last (the paper airplane, whose wings never
+  // move: every SWEEP_PLANE seconds of flapping); it keeps the place, heading and "behind" of the frame that first draws it, and lives SWEEP_LIFE seconds. In the bird's
+  // own units: born SWEEP_AT of the way from the body's middle to the wingtip, it runs back SWEEP_BACK and bends SWEEP_BEND toward the body's axis at its far end.
+  const SWEEP_LIFE = 0.30, SWEEP_GAP = 0.20, SWEEP_PLANE = 0.419, SWEEP_AT = 0.85, SWEEP_BACK = 1.3 * 20, SWEEP_BEND = 6, SWEEP_ALPHA = 0.50;
 
   const bird = { lon: -20, lat: 20, a: 1, va: 0, vx: 0, vy: 0, h: -0.3, down: false, at: '*', beat: 0, spread: 1, squash: 0 };
   const keys = { left: false, right: false, up: false, down: false, flap: false };
@@ -2804,7 +2811,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const fmtKm = (km) => (km < 995 ? Math.round(km / 10) * 10 : Math.round(km / 100) * 100).toLocaleString('en') + ' km';
 
   // ---------- small animations, driven by the game clock so they pause with it ----------
-  const fx = [], flashes = [], puffs = [];
+  const fx = [], flashes = [], sweeps = [];
   const animate = (secs, draw, top) => { const f = { t: 0, secs, draw, top: !!top }; fx.push(f); return f; };
   const GROUND = -1;            // as a label's time: stay while the bird is on the ground
   let atlasNames = [];
@@ -7169,7 +7176,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
 
   // ---------- one tick ----------
-  let flapClock = 0;
+  let flapClock = 0, sweepClock = 0, sweepLast = -1e9, sweepWas = false, sweepAcc = 0;
   function step(dt) {
     const flying = S.mode === 'fly';
     S.t += dt;
@@ -7186,7 +7193,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     for (let i = fx.length - 1; i >= 0; i--) { fx[i].t += dt; if (fx[i].t >= fx[i].secs) fx.splice(i, 1); }
     for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].t += dt; if (flashes[i].t >= flashes[i].secs) flashes.splice(i, 1); }
     bird.squash = Math.max(0, bird.squash - dt / 0.18);
-    for (let i = puffs.length - 1; i >= 0; i--) { puffs[i].t += dt; if (puffs[i].t > 0.55) puffs.splice(i, 1); }
+    sweepClock += dt; for (let i = sweeps.length - 1; i >= 0; i--) { sweeps[i].t += dt; if (sweeps[i].t >= SWEEP_LIFE) sweeps.splice(i, 1); }
     S.gain = S.gain > 0 ? Math.max(0, S.gain - dt / 0.6) : Math.min(0, S.gain + dt / 0.6);
 
     if (!flying) {             // title and results: the globe turns slowly; drag it to turn it yourself
@@ -7246,7 +7253,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (tk) tk.used = (tk.used || 0) + eWas - S.energy;          // for the unseen note of a postcard's flying (deliver)
       if (bird.down) { fitv.s0 = groundScale(); fitv.g0 = S.t; bird.down = false; bird.va = CLIMB * 0.45; }          // the size the bird has on the ground as it leaves it, and when: it grows from there (onMap)
       flapClock -= dt;
-      if (flapClock <= 0) { flapClock = 0.15; sfx.flap(); puffs.push({ t: 0, side: 1 }, { t: 0, side: -1 }); }
+      if (flapClock <= 0) { flapClock = 0.15; sfx.flap(); }
     } else flapClock = 0;
 
     if (!bird.down) {
@@ -7281,6 +7288,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     bird.beat += dt * (flap ? 15 : 0);
     const spread = bird.down ? 0.42 : flap ? 0.72 + 0.28 * Math.cos(bird.beat) : bird.va < -0.45 ? 0.8 : 1;
     bird.spread += (spread - bird.spread) * Math.min(1, dt * (flap ? 30 : 9));
+    if (!flap) { sweepWas = false; sweepAcc = 0; }
+    else {
+      const T = avFx(), first = !sweepWas; let born = first;
+      if (!first && T.noflap) { sweepAcc += dt; born = sweepAcc >= SWEEP_PLANE - 1e-9; }
+      else if (!first) { const P = Math.PI / 2, TAU = 2 * Math.PI, b0 = bird.beat - dt * 15; born = Math.floor((bird.beat - P) / TAU) > Math.floor((b0 - P) / TAU); }
+      sweepWas = true;
+      if (born && sweepClock - sweepLast >= SWEEP_GAP - 1e-9) { sweepLast = sweepClock; if (T.noflap) sweepAcc = 0; sweeps.push({ t: 0, at: null }); }
+    }
 
     // The flight is over when you are on the ground with nothing left to climb with.
     if (bird.down && S.energy <= 0 && !(S.trip && (!S.trip.endless || (S.trip.wait && !S.trip.count)))) {
@@ -8003,7 +8018,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     ctx.globalAlpha = 1;
   }
   // The air the bird moves through: a faint streak off each wingtip, longer the faster it goes, and
-  // a small puff pushed back with each wingbeat.
+  // a sweep of air back from each wing with each wing beat (SWEEP_LIFE).
   function drawAir(x, y, size) {
     const v = Math.hypot(bird.vx, bird.vy), c = Math.cos(bird.h) * size, s = Math.sin(bird.h) * size, f = bird.spread;
     const dx = v > 1 ? bird.vx / v : -Math.cos(bird.h), dy = v > 1 ? -bird.vy / v : -Math.sin(bird.h);
@@ -8020,11 +8035,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - dx * len, ty - dy * len); ctx.stroke();
       }
     }
-    for (const pf of puffs) {
-      const [tx, ty] = tips[pf.side > 0 ? 0 : 1], back = (6 + 40 * pf.t * (0.4 + k)) * size;
-      ctx.globalAlpha = seen * 0.6 * (1 - pf.t / 0.55);
-      ctx.strokeStyle = PAPER; ctx.lineWidth = 1.4 * size;
-      ctx.beginPath(); ctx.arc(tx - dx * back, ty - dy * back + 8 * pf.t * size, (2 + 9 * pf.t) * size, 0, 7); ctx.stroke();
+    for (const sw of sweeps) {
+      if (!sw.at) sw.at = { x, y, h: bird.h, sp: w, size, tipX: T.tipX, tipY: T.tipY, bx: v > 1 ? -bird.vx / v : -Math.cos(bird.h), by: v > 1 ? bird.vy / v : -Math.sin(bird.h) };
+      const A = sw.at, u = sw.t / SWEEP_LIFE, ca = Math.cos(A.h) * A.size, sa = Math.sin(A.h) * A.size;
+      const far = (1 - (1 - u) * (1 - u)), near = 0.6 * u * u;
+      ctx.globalAlpha = seen * SWEEP_ALPHA * (1 - u); ctx.strokeStyle = PAPER; ctx.lineWidth = 1.4 * A.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const side of [1, -1]) {
+        const lx = A.tipX - 2, ly = -side * A.tipY * A.sp * SWEEP_AT, P0 = [A.x + lx * ca - ly * sa, A.y + lx * sa + ly * ca];
+        const ox = side * Math.sin(A.h), oy = -side * Math.cos(A.h);
+        let qx = -A.by, qy = A.bx; if (qx * ox + qy * oy < 0) { qx = -qx; qy = -qy; }
+        const pt = (d) => [P0[0] + A.bx * d * A.size - qx * SWEEP_BEND * Math.pow(d / SWEEP_BACK, 2) * A.size, P0[1] + A.by * d * A.size - qy * SWEEP_BEND * Math.pow(d / SWEEP_BACK, 2) * A.size];
+        const d0 = near * SWEEP_BACK, d1 = far * SWEEP_BACK;
+        ctx.beginPath(); let p = pt(d0); ctx.moveTo(p[0], p[1]);
+        for (let i = 1; i <= 10; i++) { p = pt(d0 + (d1 - d0) * i / 10); ctx.lineTo(p[0], p[1]); }
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = seen;
   }
