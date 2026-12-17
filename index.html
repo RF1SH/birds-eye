@@ -2231,16 +2231,22 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A postcard's SHAPE, as a round's (shapeOf; OPUS-LOCATIONS.md section 8): a country, and the country of a flag, is an AREA; a capital and a
   // city are POINTS (isPoint); a water is a SOFT area, its edge a border zone (seaEdge). How a delivery is judged follows the shape alone.
+  const shownKm = (km) => Math.max(1, Math.round(km));          // the whole km a player reads (exactKm), and what the judge holds against a round's edge (byEdge)
+  // A LANDING JUST PAST THE EDGE COUNTS AS CORRECT (the owner's pick of 2026-12-16, by button: "Counts as correct (Recommended)": "A landing less than half a km
+  // past the edge is correct: 22.3 km for a range, 150.4 km for a city. Nothing else in the scoring changes."): a landing is correct when its distance, rounded
+  // to the whole km the row and the card show (shownKm), is the round's edge or less. Read by the judge (lineJudge, spotJudge, judge) and by Study's delivery (reaches; the lead's decision
+  // of 2026-12-17: the owner's pick holds in every game); an edge of 0 km (an island with no band) is not changed. (Until then a landing 22.3 km from a range read "22 km away" and was incorrect: THE WHOLE LIST 178.)
+  const byEdge = (d, km) => d <= km || (km > 0 && shownKm(d) <= km);
   const ITEM_SHAPE = { c: 'area', f: 'area', k: 'point', y: 'point', s: 'soft', r: 'line' };          // r: a river, a LINE (lineJudge's rule: within its km, 58, of the line)
   const itemShape = (it) => it.shape || ITEM_SHAPE[it.kind];
   function reaches(it, lon, lat) {
     const c = it.c;
     // a water: from another water, up to EDGE km over the line counts (seaEdge says how well); from land, only 30 km offshore
     if (itemShape(it) === 'soft') return seaEdge(it, lon, lat) >= 0;
-    if (itemShape(it) === 'line') return onPlace(c, lon, lat);          // a river: Day Trip's and Ranked's rule (lineJudge)
+    if (itemShape(it) === 'line') { const n = nearestOf(c.lines, 100, lon, lat, true); return onPlace(c, lon, lat, n) || byEdge(n.km, c.km); }          // a river: Day Trip's and Ranked's rule (lineJudge), a landing just past the edge with it (byEdge)
     // A capital's postcard must come down inside the capital's circle, whatever country that is (as in Day Trip and
     // Ranked; until 2026-11-15 only in the capital's own country or at sea, or within 15 km)
-    if (isPoint(it)) return kmBetween(lon, lat, ...pointLL(it)) <= pointKm(it);
+    if (isPoint(it)) return byEdge(kmBetween(lon, lat, ...pointLL(it)), pointKm(it));          // just past the circle's edge too (byEdge)
     if (c.tiny && kmBetween(lon, lat, c.lx, c.ly) < TINY_KM) return true;
     const slack = c.r < 12 ? 22 : c.r < 30 ? 12 : 4;
     if (around(lon, lat, slack, (x, y) => within(c, x, y))) return true;
@@ -3246,6 +3252,65 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     } finally { ownName = was; }
     return up;
   }
+  // THE NAME BY THE BIRD KEEPS OFF A TINY COUNTRY'S DOT AS IT KEEPS OFF A CAPITAL'S SYMBOL (PLAN 48, owed by the lead: a
+  // landing at Kuala Lumpur put Malaysia's name on a neighbor's dot, so the name read as that country's; the rule as the lead
+  // decided it: "a name by the bird keeps off a dot as it keeps off the capital's symbol"). The dots drawn on the screen
+  // (dotsShow), each as drawn with its ring: 8 px times the marks' scale from its middle (the lead's decision 5, 2026-12-16).
+  // The dot of the country the name names is not kept off (landed on a tiny country, its name stands by its own dot). Read
+  // only where the name by the bird is placed (farSpot, besideBird, underY's pick, the frame's settle of that one name):
+  // capMarks stays as it is, so a flag and a name standing on their country do not start keeping off dots, and no dot goes
+  // into the frame's `placed` for any other name. dotMarks: in the view the camera is in (farSpot and besideBird work in the
+  // view at rest: the camera is aimed there for them).
+  function dotMarks(c) {
+    const out = [];
+    if (dotsShow() <= 0) return out;
+    const r = 8 * view.mk;
+    for (const d of TINY) {
+      if (d === c) continue;
+      const q = project(d.u);
+      if (q && q[0] >= -10 && q[0] <= view.w + 10 && q[1] >= -10 && q[1] <= view.h + 10) out.push({ x: q[0], y: q[1], half: r, up: r, down: r, r, dot: true });
+    }
+    return out;
+  }
+  // THE DOTS WHERE THEY WILL STAND IN THE VIEW AT REST (the lead's M48, second form, 2026-12-16: run 8's form acted in a frame
+  // while the view was still coming down, where the dots stood elsewhere, and one Study landing's name moved 148 px with no
+  // dot under it at rest). The dots are projected ONCE in the view the landing rests in (sideRest's: S.capFit's fit, a river's
+  // or Study's rest; with none, the bird's own view), as Explore lays its names once for the view at rest (aroundLayout), and
+  // kept, each as its offset from the bird; every frame puts them round the bird's spot of that frame (s). So a name's spot is
+  // judged against the dots of the rest from its first frame, and nothing is judged anew when the view arrives. Worked out
+  // again only for another rest, another landing or another window.
+  let dotsOwn = null;
+  function restDots(c, s) {
+    const A = sideRest(), fit = A && A.fit ? A.fit : { c: unit(bird.lon, bird.lat), H: heightFor(bird.a), rx: view.w / 2 + view.slide, ry: view.gy };
+    const key = [c ? c.id : '', bird.lon, bird.lat, view.w, view.h, Math.round(view.slide)].join('|');
+    let K = A && A.fit ? A.dotsK : dotsOwn;
+    if (!K || K.key !== key) {
+      const saved = Object.assign({}, cam);
+      aim(fit.c, fit.H, fit.rx, fit.ry);
+      const r = project(unit(bird.lon, bird.lat)), D = r ? dotMarks(c) : [];
+      Object.assign(cam, saved);
+      K = { key, off: D.map((b) => [b.x - r[0], b.y - r[1], b.r]) };
+      if (A && A.fit) A.dotsK = K; else dotsOwn = K;
+    }
+    return K.off.map(([dx, dy, r]) => ({ x: s[0] + dx, y: s[1] + dy, half: r, up: r, down: r, r, dot: true }));
+  }
+  // A name lies on a dot when the dot as drawn, a disc of 8 px times the marks' scale round its middle, reaches the name's box (its width as
+  // placed, from its rise to its drop): the measure the entry was counted by (audit/sf6.py), with the dot's ring in it. A name clear of every
+  // disc stands where it stood; the frame's settle of a name that does lie on one keeps it off each dot's square (settleOffDots).
+  const onDot = (D, box, x, y) => D.some((b) => Math.hypot(Math.max(x - box.half - b.x, 0, b.x - x - box.half), Math.max(y - box.rise - b.y, 0, b.y - y - box.drop)) < b.r);
+  // The frame's settle of the name by the bird on the ground: off the dots (as they will stand at rest: restDots) only where the spot it would take
+  // touches one, so a name that lies on no dot stands where it stood.
+  function settleOffDots(x, y, box, s, alpha, moved, c) {
+    const D = S.mode === 'fly' && bird.down ? restDots(c, s) : [];
+    if (D.length && onDot(D, box, x, settle(x, y, box, s[0], s[1], 0, true, true))) {
+      const n = placed.length;
+      placed.push(...D);
+      const at = settle(x, y, box, s[0], s[1], alpha, moved);
+      placed.splice(n, D.length);          // the name's own box, pushed last by settle, stays
+      return at;
+    }
+    return settle(x, y, box, s[0], s[1], alpha, moved);
+  }
   // THE BIRD SOMEWHERE ELSE (o.loose; THE WHOLE LIST 46). Day Trip, Ranked and a country Study shows the way to name a
   // country while the bird stands in another, so "by the bird" is no answer there, and at the size of a landing's flag
   // most countries cannot hold their flag and name (the flag is 244 px wide in a 1913 px window, Slovenia 228).
@@ -3516,7 +3581,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function farSpot(r, bb, box, c, asked, q, own) {
     const under = r[1] + UNDER_GAP * view.mk + box.up, over = Math.min(bb.y - bb.up, r[1] - birdLift() - ZZZ_TOP) - box.down - 1;
     const fits = (yy) => yy - box.rise >= 0 && yy + box.drop <= view.h - view.deck;
-    const marks = capMarks(capsNow(), r).concat(own ? [own] : []);
+    const marks = capMarks(capsNow(), r).concat(own ? [own] : []), D = dotMarks(c);          // and the tiny countries' dots (PLAN 48: dotMarks, onDot; the camera is at the rest here)
     const x0 = r[0] + clamp(clamp(r[0], 4 + box.half, view.w - box.half - 4) - r[0], -box.half, box.half);
     // a river asked, lit (E3): a side is free only clear of the lit river (litPoints, in the view the camera is in); none clear: as before (besideBird)
     const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' && T.rounds[T.i] && T.rounds[T.i].line ? litPoints(T.reveal, T.rounds[T.i]) : S.game === 'study' && S.mode === 'fly' && S.studyLit ? litPoints(S.studyLit, S.studyLit.R) : [], h = LIT_HALF * view.mk;
@@ -3524,7 +3589,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // and, a river asked, never wholly on another country: some of it on the country you came down in, or on water alone (the player's rule for a label; the
     // far side alone put Pakistan's flag and name wholly on India from Lahore, Vietnam's on China from Hanoi). A country asked keeps its own rule (asked, above).
     const onOwn = (xx, yy) => { if (!T || !T.reveal || !T.reveal.line || !c) return true; const [o, t] = nameCover(c, box, xx, yy); return o > 0 || t === 0; };
-    const clearAt = (xx, yy) => xx - box.half >= 4 && xx + box.half <= view.w - 4 && fits(yy) && !marks.some((b) => !b.bird && Math.abs(b.x - xx) < b.half + box.half && yy - box.up < b.y + b.down && yy + box.down > b.y - b.up) && (!asked || nameCover(asked, box, xx, yy)[0] <= 3) && offLit(xx, yy) && onOwn(xx, yy);
+    const clearAt = (xx, yy) => xx - box.half >= 4 && xx + box.half <= view.w - 4 && fits(yy) && !onDot(D, box, xx, yy) && !marks.some((b) => !b.bird && Math.abs(b.x - xx) < b.half + box.half && yy - box.up < b.y + b.down && yy + box.down > b.y - b.up) && (!asked || nameCover(asked, box, xx, yy)[0] <= 3) && offLit(xx, yy) && onOwn(xx, yy);
     const dq = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, da = own ? Math.hypot(own.x - r[0], own.y - r[1]) || 1 : 1;
     const faces = (ux, uy) => (ux * (r[0] - q[0]) + uy * (r[1] - q[1])) / dq - (own ? (ux * (own.x - r[0]) + uy * (own.y - r[1])) / da : 0);
     const step = 16 * view.mk, ways = [[1, faces(1, 0)], [-1, faces(-1, 0)], ['under', faces(0, 1)], ['over', faces(0, -1)]].sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -3534,7 +3599,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         if (typeof way === 'number') {
           const slide = k * step, at = besideAt(bb, box, way);
           if (Math.abs(slide) > (box.rise + box.drop) / 2 + Math.min(bb.up, bb.down) - 8 * view.mk) continue;
-          if (besideBird(r, bb, box, 0, c, way, slide, marks) && (!asked || nameCover(asked, box, at[0], at[1] + slide)[0] <= 3) && offLit(at[0], at[1] + slide) && onOwn(at[0], at[1] + slide)) return { way, slide, x: at[0], y: at[1] + slide };
+          if (besideBird(r, bb, box, 0, c, way, slide, marks) && !onDot(D, box, at[0], at[1] + slide) && (!asked || nameCover(asked, box, at[0], at[1] + slide)[0] <= 3) && offLit(at[0], at[1] + slide) && onOwn(at[0], at[1] + slide)) return { way, slide, x: at[0], y: at[1] + slide };
         } else {
           const shift = k * step;
           if (Math.abs(shift) > box.half + bb.half - 8 * view.mk) continue;
@@ -3630,6 +3695,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
           if (covers(y, at)) { const up = above(); if (!covers(up, at) && !fx.some((f) => { const m = f.at && f.name !== own ? project(f.at) : null; return !!m && covers(up, m); })) return up; }
         }
       }
+      // A tiny country's dot under the name (PLAN 48), the dots as they will stand in the view at rest (restDots): the name stands above the bird
+      // when that spot is clear of every dot and of every capital's symbol; otherwise it stays and the frame's settle moves it off the dot (settleOffDots).
+      if (S.mode === 'fly' && bird.down) {
+        const D = restDots(c, s);
+        if (D.length && onDot(D, box, x, y)) {
+          const up = above(), pad = 14 * view.mk, k = S.capFit ? cam.H / S.capFit.fit.H : 1;
+          const capHit = capsNow().some((A) => { const q = capSpot(A); if (!q) return false; const m = [s[0] + (q[0] - s[0]) * k, s[1] + (q[1] - s[1]) * k]; return Math.abs(m[0] - x) < box.half + pad && m[1] > up - box.up - pad && m[1] < up + box.down + pad; });
+          if (!onDot(D, box, x, up) && !capHit) return up;
+        }
+      }
       // Day Trip and Ranked, the bird down in another country than the answer's: the name of where you came down never
       // stands on the country that was asked (or, of a capital or a city asked, on its country). When the spot under the
       // bird lies on it (more than 3 of 15 points of the name and flag) and the spot above the bird lies on less of it,
@@ -3674,6 +3749,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function besideBird(r, bb, box, y, c, want, slide, marks) {          // want: the side asked for (underY), whatever room there is under and over the bird; slide: that far down along the bird; marks: what stands, when the caller has worked it out
     const up = marks || capMarks(capsNow(), r), x0 = r[0] + clamp(clamp(r[0], 4 + box.half, view.w - box.half - 4) - r[0], -box.half, box.half);
     if (!marks && S.capFit && S.capFit.own) up.push(S.capFit.own);          // Day Trip and Ranked: the answer's flag and name on its country (tripLand): the name by the bird keeps off them
+    const dots = marks ? [] : dotMarks(c);          // the tiny countries' dots (PLAN 48; the camera is at the rest here): a side whose spot lies on one is not taken (farSpot checks its own)
     if (!want) {
       const frame = placed.splice(0, placed.length, ...up), at = settle(x0, y, box, r[0], r[1], 0, true, true);
       placed.splice(0, placed.length, ...frame);
@@ -3686,7 +3762,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (cx - box.half < 4 || cx + box.half > view.w - 4 || (slide && (cy - box.rise < 4 || cy + box.drop > view.h - view.deck - 4))) continue;
       if (cx + box.half > view.w - 70 * view.ui - m && cy - box.rise < 66 * view.ui + m) continue;
       if (E && cx - box.half < E.x1 && cy - box.rise < E.y1 && cy + box.drop > E.y0) continue;
-      if (up.some((b) => !b.bird && Math.abs(b.x - cx) < b.half + box.half && cy - box.up < b.y + b.down && cy + box.down > b.y - b.up)) continue;
+      if (onDot(dots, box, cx, cy) || up.some((b) => !b.bird && Math.abs(b.x - cx) < b.half + box.half && cy - box.up < b.y + b.down && cy + box.down > b.y - b.up)) continue;
       const own = c ? nameCover(c, box, cx, cy)[0] : 0;
       if (own > most) { most = own; best = dir; }
     }
@@ -3772,7 +3848,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       alpha *= Math.min(rimIn({ x, y: want, half: box.half, up: box.rise, down: box.drop }), rimIn(dy === UNDER ? birdBox(s) : { x: s[0], y: s[1], half: dot, up: dot, down: dot }));
       if (alpha <= 0) return;
       f.shownA = alpha;
-      const moved = (spot && (spot[0] || spot[1])) || !!f.along, y = kept ? (placed.push({ x, y: want, half: box.half, up: box.up, down: box.down }), want) : settle(x, want, box, s[0], s[1], alpha, moved);          // moved inside its country or beside it: no line either way
+      const moved = (spot && (spot[0] || spot[1])) || !!f.along, y = kept ? (placed.push({ x, y: want, half: box.half, up: box.up, down: box.down }), want) : dy === UNDER ? settleOffDots(x, want, box, s, alpha, moved, c) : settle(x, want, box, s[0], s[1], alpha, moved);          // moved inside its country or beside it: no line either way
       if (dy === UNDER && f.lift === undefined) f.keep = [x - s[0], y - s[1]];
       // (Until 2026-11-18 a name beside its country was tied to the country's middle by a line with a dot. The player, of
       // Panama and Nicaragua in Study: "for some reason it draws a line to the country ... it just didn't seem like it
@@ -5585,13 +5661,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const THE = new Set(['Bahamas', 'Central African Republic', 'Comoros', 'DR Congo', 'Dominican Republic', 'Maldives', 'Marshall Islands', 'Netherlands', 'Philippines', 'Republic of the Congo', 'Seychelles',
     'Solomon Islands', 'United Arab Emirates', 'United Kingdom', 'United States']);
   const the = (name) => (THE.has(name) ? 'the ' : '') + name;
-  const shownKm = (km) => Math.max(1, Math.round(km));          // the whole km a player reads (exactKm), and what the judge holds against a round's edge (byEdge)
   const exactKm = (km) => shownKm(km).toLocaleString('en') + ' km';     // competitive: every km shows. Whole km: a pixel on the ground is 1 to 1.6 km
-  // A LANDING JUST PAST THE EDGE COUNTS AS CORRECT (the owner's pick of 2026-12-16, by button: "Counts as correct (Recommended)": "A landing less than half a km
-  // past the edge is correct: 22.3 km for a range, 150.4 km for a city. Nothing else in the scoring changes."): a landing is correct when its distance, rounded
-  // to the whole km the row and the card show (shownKm), is the round's edge or less. Read by the judge alone (lineJudge, spotJudge, judge); an edge of 0 km
-  // (an island with no band) is not changed. (Until then a landing 22.3 km from a range read "22 km away" and was incorrect: THE WHOLE LIST 178.)
-  const byEdge = (d, km) => d <= km || (km > 0 && shownKm(d) <= km);
   // The day is the player's own calendar day, as Wordle's is: everyone gets the same five for the same date, each from
   // their own midnight. (Until 2026-11-12 it was London's: the trip changed at 7 pm in New York, and a trip at 6 pm one
   // day and 8 pm the next broke the streak.)
@@ -7639,7 +7709,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     kmNote.a = can ? clamp(kmNote.a + (on ? dt / 0.2 : -dt / 0.35), 0, 1) : 0;
     if (!kmNote.a) return;
     const c = t.it.c, me = unit(bird.lon, bird.lat), p = pointOf(t.it);
-    if (on) kmNote.str = fmtKm(kmBetween(bird.lon, bird.lat, c.cap[1], c.cap[2])) + ' away';            // on the way up it fades as it stood
+    if (on) kmNote.str = fmtKm(kmBetween(bird.lon, bird.lat, ...pointLL(t.it))) + ' away';            // on the way up it fades as it stood; to the postcard's own point, as a delivery measures (pointLL: a city's own, a capital's): until 2026-12-17 to the country's capital for a city too (Glasgow read 280 km at 300 km from it)
     const size = Math.round(namePx() * 0.8), gap = 7 * view.mk, m = 16 * view.mk;
     ctx.font = '700 ' + size + 'px ' + DISPLAY; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.05em';
     const tw = ctx.measureText(kmNote.str).width / 2, th = size / 2, star = project(p);
@@ -10460,7 +10530,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
   window.birdsEye = { MORE, mapCls, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
-    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, placeAsk, lineFromBird, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
+    idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, placeAsk, lineFromBird, kmNote, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
