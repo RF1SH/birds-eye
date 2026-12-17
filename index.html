@@ -103,7 +103,7 @@ body {
 #card .hook { margin: 0 0 16px; }
 /* Study's choices. What is asked: check boxes (any mix). Where: squared buttons (World, or any mix of regions). */
 .checks { display: flex; justify-content: space-between; margin: 0 0 13px; }
-.checks button { display: inline-flex; align-items: center; gap: 7px; padding: 3px 0; border: 0; background: none; font: 700 18px/1 var(--display); letter-spacing: .02em; }
+.checks button { display: inline-flex; align-items: center; gap: 7px; padding: 3px 0; border: 0; background: none; font: 700 18px/1 var(--display); letter-spacing: .02em; white-space: nowrap; }
 .checks button::before { content: ''; flex: none; box-sizing: border-box; width: 15px; height: 15px; border: var(--b2z) solid var(--ink); border-radius: 2px; }
 .checks button:hover::before { background: var(--paper-shade); }
 /* the tick is drawn in the paper color (a picture cannot read --paper) */
@@ -382,6 +382,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #study-pick { grid-column: 1 / -1; grid-row: 3; padding-top: 14px; }
 #study-pick .regions { margin-bottom: 3px; }
 #card #study-pick #known { margin: 11px 0 0; }
+/* In a window under 1000 px wide the choices open in the card, and eleven categories cannot stand in one row (six already ran 56.8 px past the row's
+   right edge at 999 x 700): three columns filled down, in the panel's order (4, 4, 3; --rows3 is set where the buttons are set up, showStudy's setup). */
+#study-pick #kinds { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows3, 2), auto); grid-template-columns: repeat(3, max-content); justify-content: space-between; column-gap: 12px; }
 /* Study's choices stand in a panel BESIDE the card, its foot on the card's foot, in the card's own paper and border: the card keeps its height when they
    open, and the list has room for every category at the lettering of today's four (the player's pick of 2026-12-02 by button, from one picture of sixteen
    categories in both forms: "Beside the card (Recommended)", over "In the card", where sixteen fit only at a lettering of 15 for 18; PLAN, THE WHOLE LIST
@@ -391,7 +394,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (min-width: 1000px) {
   #card { position: relative; }
   #study-pick { position: absolute; left: calc(100% + var(--b2z) + 8px); bottom: calc(-1 * var(--b2z)); box-sizing: border-box; width: 300px; padding: 18px 22px 16px; background: var(--paper); border: var(--b2z) solid var(--ink); border-radius: 3px; }
-  #study-pick #kinds { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, max-content); justify-content: start; column-gap: 34px; margin: 0 0 14px; }
+  /* the rows (--rows) are the first column's count: the second column begins at Mountain ranges, whatever the count (showStudy's setup). 28 px between the
+     columns: with 34 the second column ("Mountain ranges") ended 7 px into the panel's right margin at every size (audit/s48ce2094/pn1.py). The families'
+     small gap of the picked picture: 8 px above Seas (with Lakes and Rivers under it), in the first column alone; the second column's four rows stand level
+     with the first column's first four (the lead's decision of 2026-12-17: a gap above Islands made a group of one and left Islands level with no row). The
+     rows share the grid's lines across the two columns, so the gap is a shift of those rows, and the list is 8 px longer at its foot. */
+  #study-pick #kinds { grid-template-rows: repeat(var(--rows, 3), auto); grid-template-columns: repeat(2, max-content); justify-content: start; column-gap: 28px; margin: 0 0 22px; }
+  #study-pick #kinds button[data-k="s"], #study-pick #kinds button[data-k="l"], #study-pick #kinds button[data-k="r"] { position: relative; top: 8px; }
   #study-what svg { transform: rotate(-90deg); }
   #study-what[aria-expanded="true"] { background: var(--paper-shade); }
   #study-what[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -1077,7 +1086,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
             <span class="mode-stat" id="kept" hidden></span><button class="go" id="go" type="button">Take off</button>
             <button id="study-what" type="button" aria-expanded="false" aria-controls="study-pick"><span id="study-says"></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 5 L7 9.5 L11.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div id="study-pick" hidden>
-              <div class="checks" id="kinds" role="group" aria-label="Locations"><button type="button" data-k="c">Countries</button><button type="button" data-k="k">Capitals</button><button type="button" data-k="y">Cities</button><button type="button" data-k="f">Flags</button><button type="button" data-k="s">Seas</button><button type="button" data-k="r">Rivers</button></div>
+              <div class="checks" id="kinds" role="group" aria-label="Locations"><button type="button" data-k="c">Countries</button><button type="button" data-k="k">Capitals</button><button type="button" data-k="f">Flags</button><button type="button" data-k="y">Cities</button><button type="button" data-k="s">Seas</button><button type="button" data-k="l">Lakes</button><button type="button" data-k="r">Rivers</button><button type="button" data-k="m">Mountain ranges</button><button type="button" data-k="p">Peaks</button><button type="button" data-k="d">Deserts</button><button type="button" data-k="i">Islands</button></div>
               <div class="regions" id="where" role="group" aria-label="Where"><button type="button" data-r="World">World</button><button type="button" data-r="Africa">Africa</button><button type="button" data-r="Americas">Americas</button><button type="button" data-r="Asia">Asia</button><button type="button" data-r="Europe">Europe</button><button type="button" data-r="Oceania">Oceania</button></div>
               <p class="aside" id="known" hidden></p>
             </div>
@@ -2303,8 +2312,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const KNOWN_EVERY = 4;      // at most 1 postcard in this many is one known well that is due (nextItem)
   const FLOWN = 300;          // rows kept of how Study postcards were flown (deliver)
   const KEY = 'birds-eye-world-1';
-  // r: rivers, only on a page that has them (data/places.json, put in when rivers go live)
-  const KINDS = ['c', 'k', 'y', 'f', 's'].concat(PLACES.some((q) => q.category === 'river') ? ['r'] : []), KINDS_1 = ['c', 'k', 'f', 's'], REGIONS = ['World', 'Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
+  // ONE LETTER A LIST, ONE ROW A CATEGORY (Study's five new rows, 2026-12-16): every category of PLACES has its letter, and a postcard is made for every record
+  // whose category has one (ITEMS). A list made from records exists only on a page that has records of its category (data/places.json), as Rivers did.
+  // KINDS, in the panel's order (the player's pick of 2026-12-02 from one picture of the lists beside the card): Countries, Capitals, Flags, Cities, Seas,
+  // Lakes, Rivers | Mountain ranges, Peaks, Deserts, Islands. The save's list and the home card's line follow this order.
+  const REC_LETTER = { river: 'r', lake: 'l', island: 'i', desert: 'd', peak: 'p', range: 'm' };
+  const KINDS = ['c', 'k', 'f', 'y', 's', 'l', 'r', 'm', 'p', 'd', 'i'].filter((k) => !Object.values(REC_LETTER).includes(k) || PLACES.some((q) => REC_LETTER[q.category] === k)), KINDS_1 = ['c', 'k', 'f', 's'], REGIONS = ['World', 'Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
   // asked, games: Ranked's turns. games counts the Ranked games begun; asked holds, for a country, the game it was last asked in
   // told: how often a wrong landing has said why speed and energy use have an X (n, in the tutorial and the real games together), and the real games that have said it (day, ranked)
   const save = { mem: {}, lately: [], flown: [], best: 0, sound: true, study: { kinds: KINDS.slice(), known: KINDS.slice(), where: ['World'] }, trips: {}, trivia: {}, endless: 0, skill: null, visited: false, asked: {}, games: 0, told: { n: 0 } };
@@ -2399,10 +2412,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (flagClue(c)) ITEMS.push({ key: 'f:' + c.id, kind: 'f', c });     // no flag postcard while a flag is disputed, nor for a flag two countries fly
   });
   for (const w of WATERS) ITEMS.push({ key: 's:' + w.id, kind: 's', c: w });
-  // Study's rivers (OPUS-LOCATIONS.md S4; only on a page that has them): a postcard each, by the river's name with its mark (markName). c: the river's
-  // record (its regions, its countries); R: its round as Day Trip and Ranked ask it (lineAsk), for the parts a delivery shares with them (riverPin, drawLit).
-  // b: how hard it is for someone never asked, from its own row (p of 1,000), as a city's.
-  for (const L of PLACES) if (L.category === 'river') { const q = Math.min(999, Math.max(1, (L.hard || [100])[0])) / 1000; ITEMS.push({ key: 'r:' + L.id, kind: 'r', c: L, get R() { return L.study || (L.study = lineAsk('river', L)); }, b: +Math.log((1 - q) / q).toFixed(2) }); }          // R when first needed: lineAsk stands further down
+  // Study's postcards made from a record of PLACES (rivers: OPUS-LOCATIONS.md S4; lakes, islands, deserts, mountain ranges and mountains since 2026-12-16), one a
+  // record whose category has a letter (REC_LETTER), by its name with its mark (markName). c: the record (its regions, its countries); rec: made from a record;
+  // shape: its round's (a mountain is a POINT, as a city; every other record is judged by its lines or its outline, as a river); R: its round as Day Trip and
+  // Ranked ask it (placeAsk), for what a delivery shares with them (riverPin, drawLit, homeSub). b: how hard it is for someone never asked, from its own row
+  // (p of 1,000), as a city's. Keys: the letter and the record's id ('r:river:nile', 'l:lake:baikal').
+  for (const L of PLACES) if (REC_LETTER[L.category]) { const q = Math.min(999, Math.max(1, (L.hard || [100])[0])) / 1000, k = REC_LETTER[L.category]; ITEMS.push({ key: k + ':' + L.id, kind: k, c: L, rec: true, shape: L.shape === 'point' ? 'point' : 'line', get R() { return L.study || (L.study = placeAsk(L.category, L)); }, b: +Math.log((1 - q) / q).toFixed(2) }); }          // R when first needed: placeAsk stands further down
   // Study's cities (the player's plan of 2026-11-10: "Later, as a new letter type"; built 2026-12-02): every city Ranked or a Day Trip's
   // round 5 asks (D.known, D.five: the names players know), a postcard each, by the city's name alone. c: its country (the regions, the
   // cooldown and the wait for the country are the country's, as a capital's are). b: how hard it is for someone never asked, from p.
@@ -2427,13 +2442,18 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the countries in an order written by hand in the first build, a capital and a flag at their COUNTRY's spot:
   // Brasília, Abuja and Astana were among the first 25 capitals (8, 4 and 2 plays in 100 land them), Copenhagen the 136th.
   {
-    const landed = (it) => (it.kind === 'y' ? it.landed : it.kind === 'r' ? (it.c.hard || [0])[0] : (D.hard[it.key] || [0])[0]), at = new Map(), seaAt = new Map((D.seaOrder || []).map((id, i) => [id, i]));
-    for (const k of 'ckfyr') ITEMS.filter((it) => it.kind === k).sort((a, b) => landed(b) - landed(a)).forEach((it, i) => at.set(it, i));
+    // (a list made from records, by its record's own row, the most landed first, as the rivers': M2 of the five new rows)
+    const landed = (it) => (it.kind === 'y' ? it.landed : it.rec ? (it.c.hard || [0])[0] : (D.hard[it.key] || [0])[0]), at = new Map(), seaAt = new Map((D.seaOrder || []).map((id, i) => [id, i]));
+    for (const k of ['c', 'k', 'f', 'y'].concat(Object.values(REC_LETTER))) ITEMS.filter((it) => it.kind === k).sort((a, b) => landed(b) - landed(a)).forEach((it, i) => at.set(it, i));
     for (const it of ITEMS) if (it.kind === 's') at.set(it, seaAt.has(it.c.id) ? seaAt.get(it.c.id) : 1e3);
-    const turn = { c: 0, k: 1, f: 2, y: 3, r: 4, s: 5 };
+    const turn = { c: 0, k: 1, f: 2, y: 3, r: 4, s: 5, l: 6, m: 7, p: 8, d: 9, i: 10 };
     ITEMS.sort((a, b) => ((a.kind === 's') - (b.kind === 's')) || (at.get(a) - at.get(b)) || (turn[a.kind] - turn[b.kind]));
   }
-  const RIVER_CS = new Map(PLACES.filter((L) => L.category === 'river').map((L) => [L.id, L.countries || []]));
+  // every record's countries, by its id (Study's rest: nextItem; a record that names no country rests alone)
+  const RECORD_CS = new Map(PLACES.map((L) => [L.id, L.countries || []]));
+  // each list's own order (the order above, one list a letter; MAIN's capitals and flags as ONE line: the r-th capital beside the r-th flag): nextItem's windows
+  const LIST_OF = new Map(KINDS.map((k) => [k, ITEMS.filter((it) => it.kind === k)]));
+  LIST_OF.set('kf', ITEMS.filter((it) => it.kind === 'k' || it.kind === 'f'));
   const memOf = (it) => save.mem[it.key] || (save.mem[it.key] = { box: 0, due: 0, seen: 0, last: 0, s: 0, d: 0 });
 
   // ---------- what a player knows before being asked (STUDY-PLAN.md, part A) ----------
@@ -2470,9 +2490,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A capital or a city is a POINT: a mark on the map with a circle round it, a route to it, its name over it with its country under.
   const isPoint = (it) => itemShape(it) === 'point';
-  const pointLL = (it) => (it.kind === 'y' ? [it.city.lon, it.city.lat] : [it.c.cap[1], it.c.cap[2]]);
-  const pointName = (it) => (it.kind === 'y' ? it.city.name : it.c.cap[0]);
-  const pointKm = (it) => (it.kind === 'y' ? CIRCLE_KM : capKm(it.c));          // a city's circle: Day Trip's and Ranked's (ringKm)
+  // A MOUNTAIN is a city's postcard with its record in the country's place: its point, its name and its circle (the record's km, as a Day Trip judges it) are the record's.
+  const pointLL = (it) => (it.rec ? [it.c.lon, it.c.lat] : it.kind === 'y' ? [it.city.lon, it.city.lat] : [it.c.cap[1], it.c.cap[2]]);
+  const pointName = (it) => (it.rec ? it.c.name : it.kind === 'y' ? it.city.name : it.c.cap[0]);
+  const pointKm = (it) => (it.rec ? it.R.km : it.kind === 'y' ? CIRCLE_KM : capKm(it.c));          // a city's circle: Day Trip's and Ranked's (ringKm)
+  // the countries a landing counts as "the correct country" in, for a point (Study's warm): a capital's and a city's own country; a mountain's countries (spotJudge)
+  const homeOf = (it) => (it.rec ? it.R.home || [] : [it.c]);
   const pointOf = (it) => (isPoint(it) ? unit(...pointLL(it)) : it.R ? it.R.p : it.c.u);          // a river: the middle of its longest line (lineAsk)
 
   // Variety first: a country that was just asked (in any form: its place, capital or flag) stays
@@ -2482,8 +2505,25 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const COOLDOWN = 6;
   // A new thing is drawn at random from the next this many of its kind, the best known first: 25 of the 190 or so
   // countries, capitals and flags, 6 of the 46 seas (the same share of the list; with 25 for the seas too the first sea
-  // asked was an ocean 19 times in 100, and the Pacific came as the 17th sea).
-  const NEXT = 25, NEXT_SEA = 6;
+  // asked was an ocean 19 times in 100, and the Pacific came as the 17th sea). Since 2026-12-16 the seas' 6 is SPLIT's share of a list of SECOND.
+  const NEXT = 25;
+  // THE DRAW OF A NEW POSTCARD, BY GROUPS (Study's five new rows, 2026-12-16: the player's rule of that day, "flags ... should be showing up AT LEAST as much
+  // as capitals. cities, rivers, mountain ranges, peaks, forests, deserts, are all secondary capitals and flags"; and of a far less known location coming as
+  // an early new postcard, "this should never happen"). The whole split stands in this one table, read by aNew: a variant is one changed line.
+  //   turn    S.turn runs 0..3 and is raised before use; each turn's groups in the order it passes on: a country first on turns 0 and 2 (every second new
+  //           postcard a country: the player's pick of 2026-11-26), MAIN on turn 1, SECOND on turn 3 (with no SECOND to give, a capital or flag)
+  //   groups  MAIN: flags, capitals; SECOND: every other list, in the panel's order. A group gives from the list of its own with the FEWEST postcards met so far
+  //           (of the ticked ones of the regions picked; a tie: the earlier in the group's order), of those that have one to give now
+  //   n       a list's WINDOW: the next n postcards of the list's own order never asked (ticked, in the regions picked), whatever their wait; only one of the
+  //           window whose wait is over and that is rested can be given, one of those at random. A country 25 and MAIN's one line of capitals and flags 25
+  //           (the player's pick of 2026-11-15, "the next 25"); a list of SECOND 13 in 100 of its whole size, at least 3 and at most 6 (the seas' 6 of 46:
+  //           the same share of the list)
+  const SPLIT = {
+    turn: [['c', 'main', 'second'], ['main', 'c', 'second'], ['c', 'second', 'main'], ['second', 'main', 'c']],
+    groups: { c: ['c'], main: ['f', 'k'], second: ['y', 's', 'l', 'r', 'm', 'p', 'd', 'i'] },
+    n: { c: NEXT, main: NEXT, share: 0.13, least: 3, most: 6 },
+  };
+  const windowOf = (k) => (k === 'c' ? SPLIT.n.c : k === 'k' || k === 'f' ? SPLIT.n.main : clamp(Math.round(SPLIT.n.share * (LIST_OF.get(k) || []).length), SPLIT.n.least, SPLIT.n.most));
   // A country landed on by mistake comes sooner as a new one (the player's idea, asked three times: "Those countries
   // should be introduced a little bit earlier because that means they've seen them on their screen before ... and then
   // you can just keep them in the rotation", 2026-11-15). A wrong landing names the country under the bird. When that
@@ -2511,13 +2551,15 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // player's 300 postcards (tests/sequence.py's player on 12 seeds: over 15, the test's limit, on 7; without cities on 2, the most 16).
     const { kinds, where } = save.study, withPlaces = kinds.includes('c'), withCaps = kinds.includes('k');
     const chosen = (it) => kinds.includes(it.kind) && (where.includes('World') || it.c.rg.some((r) => where.includes(r)));
-    // a river waits until a country it flows through can be found (OPUS-LOCATIONS.md S4: as a city waits for its country's capital)
-    const ready = (it) => it.kind === 'c' || (it.kind === 'r' ? !withPlaces || it.c.countries.some((id) => byId.has(id) && memOf(byId.get(id).where).box >= 2) : it.kind === 'y' && it.before ? memOf(it.before).box >= 2 : it.kind === 'y' && withCaps && it.c.capItem ? memOf(it.c.capItem).box >= 2 : !withPlaces || (it.kind === 's' ? metPlaces >= 6 : memOf(it.c.where).box >= 2));
+    // a postcard made from a record waits as a river does (OPUS-LOCATIONS.md S4: as a city waits for its country's capital): until a country of its record can
+    // be found (a mountain's countries are its record's: Mont Blanc, Italy or France); a record that names no country (Greenland, Puerto Rico) waits as a sea
+    // does, for 6 countries met. With Countries not ticked none of these waits.
+    const ready = (it) => it.kind === 'c' || (it.rec ? !withPlaces || (it.c.countries.length ? it.c.countries.some((id) => byId.has(id) && memOf(byId.get(id).where).box >= 2) : metPlaces >= 6) : it.kind === 'y' && it.before ? memOf(it.before).box >= 2 : it.kind === 'y' && withCaps && it.c.capItem ? memOf(it.c.capItem).box >= 2 : !withPlaces || (it.kind === 's' ? metPlaces >= 6 : memOf(it.c.where).box >= 2));
     const all = ITEMS.filter((it) => chosen(it) && ready(it));
     const recent = S.history.slice(-COOLDOWN);
-    // a river rests with the countries it flows through, and they with it: the Nile does not come right after Egypt (Day Trip's and Ranked's rule that one
-    // game never asks a river and a country it flows through, as Study's spacing)
-    const idsOf = (it) => (it.kind === 'r' ? [it.c.id].concat(it.c.countries) : [it.c.id]), was = new Set(recent.concat(S.tickets.map((t) => t.it.c.id)).flatMap((id) => [id].concat(RIVER_CS.get(id) || [])));
+    // a record rests with its countries, and they with it: the Nile does not come right after Egypt (Day Trip's and Ranked's rule that one game never asks a
+    // river and a country it flows through, as Study's spacing), nor Mont Blanc after Italy. A record that names no country rests alone.
+    const idsOf = (it) => (it.rec ? [it.c.id].concat(it.c.countries) : [it.c.id]), was = new Set(recent.concat(S.tickets.map((t) => t.it.c.id)).flatMap((id) => [id].concat(RECORD_CS.get(id) || [])));
     const rested = (it) => idsOf(it).every((id) => !was.has(id));
     let pool = all.filter(rested);
     if (!pool.length) pool = all.filter((it) => it.c.id !== S.history[S.history.length - 1]);
@@ -2548,18 +2590,34 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const low = known.slice().sort((a, b) => recall(memOf(a), now) - recall(memOf(b), now)).slice(0, 10);
       return low[Math.floor(Math.random() * low.length)];
     };
-    // New things take turns: a country, a capital or flag of a country you can find, a country, a sea; with no sea
-    // to give, a capital or flag (until 2026-11-26 a country: with every sea met, 3 of 4 new postcards were
-    // countries, and at the line's end those are the island countries).
+    // New things take turns (SPLIT, above): a country, a capital or flag of a country you can find, a country, one of the other lists; with none of those
+    // to give, a capital or flag (until 2026-11-26 a country: with every sea met, 3 of 4 new postcards were countries, and at the line's end those are the
+    // island countries). Until 2026-12-16 the turn of "a capital or flag" was shared by capitals, flags, cities and rivers as one line, the next 25 of it
+    // ready, and the other turn was the seas'.
     const aNew = () => {
       if (!unmet.length) return null;
-      const next = (kind, n) => { const list = unmet.filter(kind).slice(0, n); return list.length ? list[Math.floor(Math.random() * list.length)] : null; };
+      const can = new Set(unmet), aboard = new Set(S.tickets.map((t) => t.it));
+      const asked = (it) => aboard.has(it) || (save.mem[it.key] && save.mem[it.key].box > 0);
+      // a list's window (the next n never asked of its own order, ticked, in the regions picked, whatever their wait) and those of it that can be given now
+      const windowIn = (line, n) => { const w = []; for (const it of line) { if (w.length >= n) break; if (chosen(it) && !asked(it)) w.push(it); } return w; };
+      const metIn = (k) => (LIST_OF.get(k) || []).reduce((a, it) => a + (chosen(it) && save.mem[it.key] && save.mem[it.key].box > 0 ? 1 : 0), 0);
+      const draw = (list) => list[Math.floor(Math.random() * list.length)];
       // S.saw: country -> its turn (the count of new countries handed out by which it may come) * 1e4 + the order it was named in
       const saw = unmet.filter((it) => it.kind === 'c').slice(0, SAW_REACH).filter((it) => S.saw.has(it.c.id) && Math.floor(S.saw.get(it.c.id) / 1e4) <= S.newC);
-      const place = (saw.length ? saw.reduce((a, b) => (S.saw.get(a.c.id) <= S.saw.get(b.c.id) ? a : b)) : null) || next((it) => it.kind === 'c', NEXT), more = next((it) => it.kind === 'k' || it.kind === 'f' || it.kind === 'y' || it.kind === 'r', NEXT),
-        water = next((it) => it.kind === 's', NEXT_SEA);
+      const give = {
+        c: () => (saw.length ? saw.reduce((a, b) => (S.saw.get(a.c.id) <= S.saw.get(b.c.id) ? a : b)) : null) || (() => { const w = windowIn(LIST_OF.get('c') || [], SPLIT.n.c).filter((it) => can.has(it)); return w.length ? draw(w) : null; })(),
+        // MAIN: ONE window of the line of capitals and flags; of its two lists the one with fewer met gives (flags first on a tie), from its own of the window
+        main: () => { const w = windowIn(LIST_OF.get('kf'), SPLIT.n.main).filter((it) => can.has(it)); return byGroup(SPLIT.groups.main, (k) => w.filter((it) => it.kind === k)); },
+        second: () => byGroup(SPLIT.groups.second, (k) => windowIn(LIST_OF.get(k) || [], windowOf(k)).filter((it) => can.has(it))),
+      };
+      const byGroup = (lists, givable) => {
+        let best = null;
+        for (const k of lists) { if (!kinds.includes(k)) continue; const g = givable(k); if (!g.length) continue; const met = metIn(k); if (!best || met < best.met) best = { met, g }; }
+        return best ? draw(best.g) : null;
+      };
       S.turn = (S.turn + 1) % 4;
-      return (S.turn === 1 ? more : S.turn === 3 ? water || more : place) || place || more || water;
+      for (const group of SPLIT.turn[S.turn]) { const it = give[group](); if (it) return it; }
+      return null;
     };
     const piles = [() => (once.length ? pick(once, overdue) : null), () => (missed.length ? pick(missed, overdue) : null), aNew];
     const work = () => {
@@ -3660,7 +3718,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         // Belgium, right under Belgium's own name (seen on the first real screen of it looked at; PLAN 46: "one rule" for
         // Day Trip, Ranked and "shown the way"). The shown country's flag and name find their spot after this name, in
         // every view (liveSpot), so there is no room of theirs to keep off here (own is null).
-        const tv = S.trip && S.trip.reveal, way = S.game === 'study' ? S.tickets.find((t) => t.shown && ((t.it.kind === 'c' && !t.it.c.water && !t.it.c.tiny && t.it.c !== c) || (t.it.kind === 'r' && t.foot))) : null;
+        const tv = S.trip && S.trip.reveal, way = S.game === 'study' ? S.tickets.find((t) => t.shown && ((t.it.kind === 'c' && !t.it.c.water && !t.it.c.tiny && t.it.c !== c) || (t.it.rec && t.foot))) : null;
         const asked = tv && tv.area && !tv.right ? S.trip.rounds[S.trip.i].c : way && way.it.kind === 'c' ? way.it.c : null, q = asked ? project(way ? asked.u : tv.to) : tv && tv.line && !tv.right ? project(tv.to) : way ? project(way.foot) : null;          // a river shown the way: away from its point shown, as a river asked          // a river asked (E3): away from its nearest point, where its name stands (a line has no land to keep off)
         let set = false;
         if (q) {
@@ -3795,7 +3853,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         if (alpha <= 0) return;
         f.shownA = alpha;
         stackDraw(F, c, q[0], q[1], alpha);
-        placed.push({ x: q[0], y: q[1], half: F.w / 2 + 5, up: F.h / 2 + 4, down: F.h / 2 + 4, name: str, sub: F.sub, ink: (STYLE[cls] || {}).sub === INK, flag: true, ax: s[0], ay: s[1], rise: F.h / 2, drop: F.h / 2, px: F.o.size,
+        placed.push({ x: q[0], y: q[1], half: F.w / 2 + 5, up: F.h / 2 + 4, down: F.h / 2 + 4, name: str, cls, sub: F.sub, ink: (STYLE[cls] || {}).sub === INK, flag: true, ax: s[0], ay: s[1], rise: F.h / 2, drop: F.h / 2, px: F.o.size,
           lines: F.lines, parts: stackParts(F, q[0], q[1]), loose: !!dy.loose, out: !!dy.out });      // for the tests: the lines as broken, the two boxes of what is drawn, and whether all of it had room on the country
         return;
       }
@@ -3855,7 +3913,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // should be drawing a line, and it should just like display the flag without having to draw a line"; from a picture
       // of the same landing with and without it, by button: "No line". The name and flag stand right beside the country,
       // on a view that holds that one country. PLAN 127.)
-      Object.assign(placed[placed.length - 1], { name: str, sub: disputed(c, str, sub)[1] || '', ink: (STYLE[cls] || {}).sub === INK, flag: !!(c && c.flag), ax: s[0], ay: s[1], rise: box.rise, drop: box.drop, px: box.px });      // for the tests: the lines under the name as drawn
+      Object.assign(placed[placed.length - 1], { name: str, cls, sub: disputed(c, str, sub)[1] || '', ink: (STYLE[cls] || {}).sub === INK, flag: !!(c && c.flag), ax: s[0], ay: s[1], rise: box.rise, drop: box.drop, px: box.px });      // for the tests: the lines under the name as drawn
       nameplate(c, str, x, y, cls, sub, alpha);
     }
     f.at = p; f.name = str;          // what it names and where: another name's spot above the bird is judged against it (underY)
@@ -4284,11 +4342,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       line.appendChild(document.createTextNode(it.city.name));
       addr.appendChild(line);
       node.setAttribute('aria-label', 'City: ' + it.city.name);
-    } else if (it.kind === 'r') {          // a river: its mark and its name, as its clue in Day Trip and Ranked (markName)
-      const line = document.createElement('span');
+    } else if (it.rec) {          // a record (a river, a lake, an island, a desert, a mountain range, a mountain): its mark and its name, as its clue in Day Trip and Ranked (markName)
+      const line = document.createElement('span'), word = KIND[it.R.kind].find.replace(/^Find the /, '');          // a screen reader's word, from the category: "River", "Mountain range"
       line.innerHTML = markName(it.R);
       addr.appendChild(line);
-      node.setAttribute('aria-label', 'River: ' + it.R.name);
+      node.setAttribute('aria-label', word[0].toUpperCase() + word.slice(1) + ': ' + it.R.name);
     } else {
       // a water with two names, "Sea of Japan (East Sea)": the other name smaller, on the same line
       const two = it.kind === 's' && it.c.name.match(/^(.*) \((.*)\)$/);
@@ -4324,8 +4382,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function pointOut(t) {
     // A RIVER SHOWN THE WAY (the third incorrect landing, or "I don't know"): lit as a found river is until its postcard is delivered (shownName), the view
     // out to the whole river and back as after an incorrect landing on a river asked (tripCaps: lookTo, or lookAt for a short river), its name by its
-    // nearest point to the bird (riverPin), the ring there
-    if (t.it.kind === 'r') {
+    // nearest point to the bird (riverPin), the ring there. The same for every record judged by its lines or its outline (a lake, an island, a desert, a
+    // mountain range: its outline's nearest point); a mountain is shown the way as a city is.
+    if (t.it.rec && !isPoint(t.it)) {
       t.foot = lineFoot(t.it.c.lines, 100, bird.lon, bird.lat);
       ring(t.foot, 14 / view.mk + 96, 14 / view.mk, PAPER, 3, 0.9);
       sfx.show();
@@ -4347,13 +4406,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function shownName(t) {
     const c = t.it.c, p = pointOf(t.it), here = () => S.mode === 'fly' && S.tickets.includes(t);
     if (t.label) t.label.secs = 0;
-    if (t.it.kind === 'r') {          // a river: lit, and its name by the point shown, until its postcard is delivered (also for a flight carried on)
+    if (t.it.rec && !isPoint(t.it)) {          // a river (a lake, an island ...): lit, and its name by the point shown, until its postcard is delivered (also for a flight carried on)
       t.foot = t.foot || lineFoot(c.lines, 100, bird.lon, bird.lat);
       S.studyLit = { R: t.it.R, keep: () => S.tickets.includes(t) };
       t.label = riverPin(label(null, t.it.R.say, t.foot, mapCls(t.it.R), 0, null, OVER, here), t.it.R, t.foot, false, null);
       return;
     }
-    if (isPoint(t.it)) t.label = label(c, pointName(t.it), p, 'name', 0, c.name, OVER, here);
+    if (t.it.rec) t.label = label(homeFlag(t.it.R), pointName(t.it), p, mapCls(t.it.R), 0, homeSub(t.it.R), OVER, here);          // a mountain: its country under its name, as a city (its flag only for one)
+    else if (isPoint(t.it)) t.label = label(c, pointName(t.it), p, 'name', 0, c.name, OVER, here);
     // a country: on it, never beside it (liveSpot), and with the bold border for as long as its name stands, until its
     // postcard is delivered (the player, by button from a picture of Belgium shown the way with and without it: "Add
     // the border". PLAN, THE WHOLE LIST 46). Not a sea; a country drawn as a dot has its dot's ring (outlined)
@@ -4555,7 +4615,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const T = S.trip;
     if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.pin ? v.pin.half : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
     const t = S.game === 'study' && S.tickets[0];
-    if (t && t.shown && t.it.kind === 'r') return { name: t.it.R.say, p: t.foot, area: false, c: null, mark: LIT_HALF, sea: true };          // a river: as a river asked (E3)
+    if (t && t.shown && t.it.rec && !isPoint(t.it)) return { name: t.it.R.say, p: t.foot, area: false, c: null, mark: LIT_HALF, sea: true };          // a river (a lake, an island ...): as a river asked (E3), as a Day Trip's line round reads it
+    if (t && t.shown && t.it.rec) return { name: pointName(t.it), p: pointOf(t.it), area: false, c: null, mark: KIND[t.it.R.kind].pin ? KIND[t.it.R.kind].pin.half : 11.5, sea: false };          // a mountain: as a Day Trip's (no country of its own; its mark's reach)
     if (t && t.shown) { const it = t.it; return { name: isPoint(it) ? pointName(it) : it.c.name, p: pointOf(it), area: !isPoint(it), c: it.c, mark: it.kind === 'y' ? 8.5 : 11.5, sea: it.kind === 's' }; }
     return null;
   }
@@ -4741,7 +4802,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       bird: [+bird.lon.toFixed(3), +bird.lat.toFixed(3), +bird.a.toFixed(3), bird.down ? 1 : 0, bird.at],
       fails: [...S.fails], saw: [...S.saw], sawCap: [...S.sawCap], newC: S.newC, sawN: S.sawN, history: S.history.slice(-12), last: S.last,
       log: [...S.log.values()].map((r) => [r.it.key, r.shown ? 1 : 0, r.isNew ? 1 : 0].concat(r.p ? ll(r.p) : [])),
-      drops: S.drops.filter((d) => d.from).map((d) => ll(d.p).concat(ll(d.from), [d.km, d.city, d.y ? 1 : 0])), began: S.began ? ll(S.began) : null,
+      drops: S.drops.filter((d) => d.from).map((d) => ll(d.p).concat(ll(d.from), [d.km, d.city, d.y ? 1 : 0], d.pin ? [d.pin] : [])), began: S.began ? ll(S.began) : null,
       card: t ? [t.it.key, t.misses, t.shown ? 1 : 0, t.warm ? 1 : 0, t.isNew ? 1 : 0, t.from[0], t.from[1], t.saw ? 1 : 0] : null,
       cols: PLAY.map((c) => c.col).join('') };
     persist();
@@ -4754,7 +4815,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       S.saw = new Map(f.saw || []); S.sawCap = new Set(f.sawCap || []); S.sawN = f.sawN | 0;
       for (const [key, shown, isNew, lon, lat] of f.log) { const it = item(key); if (it) S.log.set(key, { it, shown: !!shown, isNew: !!isNew, p: lon === undefined ? null : unit(lon, lat) }); }
       // delivered capitals: their pins come back on the end globe (in the flight they left long ago)
-      for (const [lon, lat, flon, flat, km, city, y] of f.drops || []) S.drops.push({ p: unit(lon, lat), from: unit(flon, flat), t: -1e6, left: 0, km, city, y: y ? 1 : 0 });
+      for (const [lon, lat, flon, flat, km, city, y, pin] of f.drops || []) S.drops.push({ p: unit(lon, lat), from: unit(flon, flat), t: -1e6, left: 0, km, city, y: y ? 1 : 0, pin: KIND[pin] && KIND[pin].pin ? pin : null });
       S.began = Array.isArray(f.began) ? unit(f.began[0], f.began[1]) : null;          // a flight kept before its start was: its replay starts at its first delivery
       if (typeof f.cols === 'string' && f.cols.length === PLAY.length) PLAY.forEach((c, i) => { const col = +f.cols[i]; if (col >= 0 && col < FILL.length) c.col = col; });      // the flight's own colors
       const [lon, lat] = f.bird;          // on the ground, under where it was if it was left in the air: no flight starts in the air
@@ -4798,7 +4859,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function studyLand(here, lon, lat, was, p) {
     const t = S.tickets[0];
     if (t && reaches(t.it, lon, lat)) { deliver(t, lon, lat); return; }
-    if (t && isPoint(t.it) && here.c === t.it.c) { warm(t, p, lon, lat); return; }
+    if (t && isPoint(t.it) && !!here.c && homeOf(t.it).includes(here.c)) { warm(t, p, lon, lat, here.c); return; }          // a mountain: in ANY of its countries (spotJudge)
     // A landing with no postcard aboard is not a guess. Every other landing that is not the answer is a wrong one, the
     // first of a flight too (until 2026-11-13 a flight began in the air and its first landing cost nothing), also in the country or sea you took off from (the player, 2026-11-13:
     // "It shouldn't have to be in 3 separate locations, I think. Just landing 3 times. So if the person wants to
@@ -6925,7 +6986,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // landing, or being shown the way, is Again, and it comes back later this flight.
     // a river: the stretch it was delivered on; one of another name (the Blue Nile, asked the Nile) counts with its own name as the note, graded as a
     // sea's border zone is (OPUS-LOCATIONS.md, STUDY: the built model of "arguable = correct, with a note")
-    const part = it.kind === 'r' ? c.parts[c.f[nearestOf(c.lines, 100, lon, lat, true).k][0]] : null, note = part && !part[2] ? part[3] : null;
+    const part = it.rec && !isPoint(it) ? c.parts[c.f[nearestOf(c.lines, 100, lon, lat, true).k][0]] : null, note = part && !part[2] ? part[3] : null;          // (a record of one name: no note)
     const edge = (it.kind === 's' && seaEdge(it, lon, lat) === 1) || !!note;      // in the border zone between two waters; a river's stretch of another name
     // A new one found straight away that the game had named under the bird minutes before: Good, not Easy (Easy means
     // "known already" and sends it away for two weeks; this one was only just seen), and no word on what the player
@@ -6947,7 +7008,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     S.energy = Math.min(TANK, S.energy + gain);
     S.gain = 1;
     S.last = c.id;
-    S.log.set(it.key, { it, shown: t.shown, isNew: t.isNew, p: it.kind === 's' || it.kind === 'r' ? p : null });
+    S.log.set(it.key, { it, shown: t.shown, isNew: t.isNew, p: it.kind === 's' || (it.rec && !isPoint(it)) ? p : null });
 
     S.tickets.splice(S.tickets.indexOf(t), 1);
     t.node.insertAdjacentHTML('beforeend', POSTMARK);
@@ -6957,17 +7018,19 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
     if (isPoint(it)) {
       showLandFact(c);
-      // The city itself is marked and named, and the view pulls back if the city is out of sight.
-      const city = pointOf(it), cityName = pointName(it);
-      const sub = (spot ? c.name : c.name + ', ' + fmtKm(off) + ' away') + (it.kind === 'k' ? capNote(c) : '');          // "France, 120 km away": a distance says what it is (the player's pick, as the number by the line to a capital)
-      S.drops.push({ p: city, from: p, t: S.t, city: cityName, km: pointKm(it), y: it.kind === 'y' ? 1 : 0 });          // y: a city, which wears the city's mark
-      flash(c, 1, FLASH);
-      label(c, cityName, city, 'name', GROUND, sub, OVER);
+      // The city itself is marked and named, and the view pulls back if the city is out of sight. A mountain: its record in the country's place (the player's
+      // pick of 2026-12-08, "Its country, as a city"): its countries under its name, its flag only for one, no country flashed, no capital note, its own mark.
+      const city = pointOf(it), cityName = pointName(it), own = it.rec ? homeSub(it.R) : c.name, flagOf = it.rec ? homeFlag(it.R) : c;
+      const sub = (spot ? own : own + ', ' + fmtKm(off) + ' away') + (it.kind === 'k' ? capNote(c) : '');          // "France, 120 km away": a distance says what it is (the player's pick, as the number by the line to a capital)
+      S.drops.push({ p: city, from: p, t: S.t, city: cityName, km: pointKm(it), y: it.kind === 'y' ? 1 : 0, pin: it.rec ? it.R.kind : null });          // y: a city, which wears the city's mark; pin: a record's own (a mountain's: KIND's pin)
+      if (!it.rec) flash(c, 1, FLASH);
+      label(flagOf, cityName, city, it.rec ? mapCls(it.R) : 'name', GROUND, sub, OVER);
       ring(city, 10, spot ? 26 : 16, INK, 2.5, 0.5);          // the rings start at the symbol's own edge (10: its half width) and just outside it, so they never cross the symbol that stands there from the landing on
       if (spot) ring(city, 12, 44, PAPER, 3, 0.7);
       S.drops[S.drops.length - 1].hold = Math.max(LOOK, lookAt(city));
-    } else if (it.kind === 'r') {
-      // A RIVER (OPUS-LOCATIONS.md S4; the model: Day Trip's correct landing on a river, E3, the player's picks of 2026-12-03 and 12-05): the whole river
+    } else if (it.rec) {
+      // A RIVER, and every record judged by its lines or its outline (a lake, an island, a desert, a mountain range: lit by KIND's own form, its name in
+      // mapCls's lettering, by the built pin: riverPin sends an area to areaPin) (OPUS-LOCATIONS.md S4; the model: Day Trip's correct landing on a river, E3, the player's picks of 2026-12-03 and 12-05): the whole river
       // lit as built (drawLit) while the bird stands there, the view's rest on the whole river and the bird (tripCaps's own form), its name in water's
       // lettering by the bird, a stretch of another name's own name under it (riverPin)
       S.drops.push({ p, t: S.t });
@@ -7011,10 +7074,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
   // A capital letter brought down in the right country but too far from the city. The first time it
   // only says how far; after that it counts as a wrong landing (an X on the postcard), so hunting around is counted.
-  function warm(t, p, lon, lat) {
-    const c = t.it.c, off = kmBetween(lon, lat, ...pointLL(t.it));
+  // A mountain: the country landed in, one of its record's, is named as a city's is; no country is flashed (none is the mountain's own).
+  function warm(t, p, lon, lat, at) {
+    const c = t.it.rec ? at : t.it.c, off = kmBetween(lon, lat, ...pointLL(t.it));
     S.said = 'correct country'; S.named = c.name;
-    flash(c, 1, FLASH);
+    if (!t.it.rec) flash(c, 1, FLASH);
     ring(p, 6, 30, PAPER, 2.5, 0.5);
     outlined(label(t.shown ? null : c, c.name, p, 'name', GROUND, popLine(c), UNDER), c);      // shown the way: the capital's name is still up, with the flag. No capital line here: the postcard itself names it. The population, as under any country a landing names
     if (!t.warm) {
@@ -7099,18 +7163,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const seen = new Set();
     atlasNames = [];
     let sx = 0, sy = 0, sz = 0;
+    // A record's name, as a round's results globe letters it (a Day Trip's own line): a line or an area by its name as said, in water's lettering only where
+    // mapCls says water (a river, a lake; until 2026-12-16 Study wrote water for every record); a mountain as a point, by its own name.
+    const recName = (it, o) => (isPoint(it) ? Object.assign({ c: null, spot: it.c, name: pointName(it), city: true, water: false }, o) : Object.assign({ c: null, line: it.c, name: it.R.say, water: mapCls(it.R) === 'sea' }, o));
     for (const rec of S.log.values()) {
-      const c = rec.it.c, rv = rec.it.kind === 'r';
+      const c = rec.it.c, rv = !!rec.it.rec;
       if (seen.has(rv ? c.id : c.name)) continue;
       seen.add(rv ? c.id : c.name);
       const p = rec.p || pointOf(rec.it);
-      atlasNames.push(rv ? { c: null, line: c, p, name: rec.it.R.say, helped: rec.shown, water: true } : { c, p, helped: rec.shown, water: !!c.water });          // a river: as on a round's results globe (its record, its name as said)
+      atlasNames.push(rv ? recName(rec.it, { p, helped: rec.shown }) : { c, p, helped: rec.shown, water: !!c.water });          // a record: as on a round's results globe (its record, its name as said)
       sx += p[0]; sy += p[1]; sz += p[2];
     }
     if (lost) {
       const p = pointOf(lost);
-      atlasNames = atlasNames.filter((a) => a.c !== lost.c && a.line !== lost.c);
-      atlasNames.unshift(lost.kind === 'r' ? { c: null, line: lost.c, p, lost: true, water: true, name: lost.R.say, city: false } : { c: lost.c, p, lost: true, water: !!lost.c.water, name: isPoint(lost) ? pointName(lost) : lost.c.name, city: isPoint(lost) });
+      atlasNames = atlasNames.filter((a) => a.c !== lost.c && a.line !== lost.c && a.spot !== lost.c);
+      atlasNames.unshift(lost.rec ? recName(lost, { p, lost: true, city: isPoint(lost) }) : { c: lost.c, p, lost: true, water: !!lost.c.water, name: isPoint(lost) ? pointName(lost) : lost.c.name, city: isPoint(lost) });
       sx += p[0]; sy += p[1]; sz += p[2];
     }
     for (const d of S.drops) { sx += d.p[0] * 0.2; sy += d.p[1] * 0.2; sz += d.p[2] * 0.2; }
@@ -7119,7 +7186,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     S.routeLost = !!lost;
     if (lost) S.route.push(pointOf(lost));
     // each delivered capital knows its country (its name and its country's are shown over it: replayStart, pointed)
-    for (const d of S.drops) { const rec = [...S.log.values()].find((r) => isPoint(r.it) && pointName(r.it) === d.city); d.c = rec ? rec.it.c : null; }
+    for (const d of S.drops) { const rec = [...S.log.values()].find((r) => isPoint(r.it) && pointName(r.it) === d.city); d.c = rec ? (rec.it.rec ? homeFlag(rec.it.R) : rec.it.c) : null; d.under = rec && rec.it.rec ? homeSub(rec.it.R) : undefined; }          // a mountain: its countries under its name, its flag only for one
     // The end globe replays the flight from where it started (replayStart). With no stop to fly to, it rests on what is named.
     atlas.lon = bird.lon; atlas.lat = bird.lat; atlas.spin = 0; atlas.idle = 0; atlas.rest = END_REST; S.tour = null;
     holdOff();
@@ -7659,7 +7726,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         const s = project(d.p);
         if (s && pin > 0 && !(S.replay && S.mode === 'over' && d.seq > reached())) {          // on Study's end globe: when the line reaches it
           ctx.globalAlpha = pin * rimDot(s, 10 * view.mk);
-          if (d.y) cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); else starAt(s[0], s[1], 6 * big, view.mk);          // a city's mark at the size of every map's (Day Trip's answer)
+          if (d.pin) KIND[d.pin].pin.draw(s[0], s[1], view.mk); else if (d.y) cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); else starAt(s[0], s[1], 6 * big, view.mk);          // a mountain's: its clue's mark (KIND's pin), as a Day Trip's answer          // a city's mark at the size of every map's (Day Trip's answer)
           ctx.globalAlpha = 1;
         }
         continue;
@@ -7675,18 +7742,18 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const onScreen = (s, m) => s && s[0] > m && s[0] < view.w - m && s[1] > m && s[1] < view.h - view.deck - m;
   function beacon() {
     const t = S.tickets[0];
-    if (S.mode !== 'fly' || !t || !t.shown || isPoint(t.it) || t.it.c.tiny || t.it.kind === 'r') return null;          // a river shown: it is lit
+    if (S.mode !== 'fly' || !t || !t.shown || isPoint(t.it) || t.it.c.tiny || t.it.rec) return null;          // a river (a lake, an island ...) shown: it is lit
     return t.it.c.water || onScreen(project(t.it.c.u), 34 * view.mk) ? t.it.c : null;
   }
   function drawRoute() {
     const t = S.tickets[0];
     if (!t || !(t.shown || (t.warm && isPoint(t.it)))) return;     // shown the way, or in the right country for a capital
-    const me = unit(bird.lon, bird.lat), p = t.it.kind === 'r' ? t.foot : pointOf(t.it), capital = isPoint(t.it);          // capital: a point, a city too; a river: the point shown
+    const me = unit(bird.lon, bird.lat), p = t.it.rec && !isPoint(t.it) ? t.foot : pointOf(t.it), capital = isPoint(t.it);          // capital: a point, a city too (a mountain); a river: the point shown
     if (capital) { reach(p, pointKm(t.it), 1); arc(me, p, PAPER, 4.5 * view.mk); arc(me, p, INK, 2 * view.mk, [6 * view.mk, 6 * view.mk]); }
     const s = project(p), pulse = 1 + 0.15 * Math.sin(S.t * 6);
     if (onScreen(s, 34 * view.mk)) {
       ctx.globalAlpha = rimDot(s, 11 * view.mk);
-      if (t.it.kind === 'y') cityAt(s[0], s[1], CITY_RING * pulse * view.mk, CITY_LINE * view.mk); else if (capital) starAt(s[0], s[1], 7 * pulse, view.mk);
+      if (t.it.rec && capital) KIND[t.it.R.kind].pin.draw(s[0], s[1], view.mk * pulse); else if (t.it.kind === 'y') cityAt(s[0], s[1], CITY_RING * pulse * view.mk, CITY_LINE * view.mk); else if (capital) starAt(s[0], s[1], 7 * pulse, view.mk);          // a mountain: its own mark (KIND's pin)
       else if (t.it.c.tiny) { ctx.beginPath(); ctx.arc(s[0], s[1], 9 * pulse * view.mk, 0, 7); ctx.strokeStyle = PAPER; ctx.lineWidth = 3 * view.mk; ctx.stroke(); }
       ctx.globalAlpha = 1;
       return;
@@ -7709,7 +7776,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     kmNote.a = can ? clamp(kmNote.a + (on ? dt / 0.2 : -dt / 0.35), 0, 1) : 0;
     if (!kmNote.a) return;
     const c = t.it.c, me = unit(bird.lon, bird.lat), p = pointOf(t.it);
-    if (on) kmNote.str = fmtKm(kmBetween(bird.lon, bird.lat, ...pointLL(t.it))) + ' away';            // on the way up it fades as it stood; to the postcard's own point, as a delivery measures (pointLL: a city's own, a capital's): until 2026-12-17 to the country's capital for a city too (Glasgow read 280 km at 300 km from it)
+    if (on) kmNote.str = fmtKm(kmBetween(bird.lon, bird.lat, ...pointLL(t.it))) + ' away';            // on the way up it fades as it stood; to the postcard's own point, as a delivery measures (pointLL: a city's own, a capital's): until 2026-12-17 to the country's capital for a city too (Glasgow read 280 km at 300 km from it) A mountain's too (it has no capital).
     const size = Math.round(namePx() * 0.8), gap = 7 * view.mk, m = 16 * view.mk;
     ctx.font = '700 ' + size + 'px ' + DISPLAY; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.05em';
     const tw = ctx.measureText(kmNote.str).width / 2, th = size / 2, star = project(p);
@@ -8383,10 +8450,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // country is named at the country's middle, which is no stop of the flight.
     const recs = [...S.log.values()], off = S.began ? 1 : 0;
     for (const a of atlasNames) { a.seq = a.lost ? n : -1; a.capSeq = -1; }
-    recs.forEach((rec, i) => { const a = atlasNames.find((x) => (x.c === rec.it.c || x.line === rec.it.c) && !x.lost); if (a && a.seq < 0) { a.seq = i + off; if (isPoint(rec.it)) a.capSeq = i + off; } });
+    recs.forEach((rec, i) => { const a = atlasNames.find((x) => (x.c === rec.it.c || x.line === rec.it.c || x.spot === rec.it.c) && !x.lost); if (a && a.seq < 0) { a.seq = i + off; if (isPoint(rec.it)) a.capSeq = i + off; } });
     for (const a of atlasNames) if (a.seq < 0) a.seq = n;
     for (const d of S.drops) { const i = recs.findIndex((rec) => isPoint(rec.it) && pointName(rec.it) === d.city); d.seq = i < 0 ? n : i + off; }
-    const caps = recs.map((rec, i) => (isPoint(rec.it) ? { j: i + off, c: rec.it.c, name: pointName(rec.it), p: pointOf(rec.it) } : null)).filter(Boolean);
+    // a mountain's stop: its name over it with its countries under, its flag only for one (under: the line under the name where it is not a country's own)
+    const caps = recs.map((rec, i) => (isPoint(rec.it) ? (rec.it.rec ? { j: i + off, c: homeFlag(rec.it.R), under: homeSub(rec.it.R), name: pointName(rec.it), p: pointOf(rec.it) } : { j: i + off, c: rec.it.c, name: pointName(rec.it), p: pointOf(rec.it) }) : null)).filter(Boolean);
     S.replay = { Q, D, T, n, total: t, t: -REPLAY_REST, i: 0, k: 0, done: false, free: false, v: 0, w: 0, off: 0, caps,
       bird: { at: Q[0], h: 0, beat: 0, spread: 0.42, squash: 0, flying: false, a: 0, landings: 0 } };
     const [lon, lat] = lonLat(Q[0]);
@@ -8549,19 +8617,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     if (!k || dot(k.p, cam.n) < cam.cos0 + 0.08) return null;          // near the rim it goes, as every name does
     const B = R.bird, fade = B.gone ? 0 : B.off ? 1 - clamp(B.off.t / REPLAY_FADE, 0, 1) : 1, s = project(k.p);          // it goes as the bird leaves
-    return fade > 0 && s ? Object.assign({ fade, sub }, k, labelOver(k.c, k.name, s, sub)) : null;
+    return fade > 0 && s ? Object.assign({ fade, sub }, k, labelOver(k.c, k.name, s, sub, k.under)) : null;
   }
   // A label over a mark: the flag, the name, and the country's name under it (the label a capital gets when it is
   // delivered in a flight), at the size of the name by the mouse; and the room it takes, which other names keep off.
-  function labelOver(c, name, s, sub) {
-    const size = Math.round(17 * view.ui), so = subPx({ size });
+  // under: the line under the name where it is not the country's own name (a mountain's countries); undefined: the country's
+  const underOf = (x) => (x.under !== undefined ? x.under : x.c ? x.c.name : null);
+  function labelOver(c, name, s, sub, under) {
+    const size = Math.round(17 * view.ui), so = subPx({ size }), line = !sub ? null : under !== undefined ? under : c ? c.name : null;
     ctx.save();
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0.05em';
     ctx.font = '700 ' + size + 'px ' + DISPLAY; const tw = ctx.measureText(name).width;
-    ctx.font = '700 ' + so + 'px ' + DISPLAY; const sw = c && sub ? subWidth(c.name, so) : 0;
+    ctx.font = '700 ' + so + 'px ' + DISPLAY; const sw = line ? subWidth(line, so) : 0;
     ctx.restore();
     const fw = c && c.flag ? (c.flag.width / c.flag.height) * flagH(size) : 0, half = (fw + 8 + Math.max(tw, sw)) / 2 + 4;
-    const y = s[1] - (10 * view.mk + 6 * view.ui + (sub ? so + size : size * 1.3));          // over the mark, or the bird standing on it (a country's one line was at 0.6 until 2026-11-17: its flag's corner touched the bird's wing)
+    const y = s[1] - (10 * view.mk + 6 * view.ui + (line ? so + size : size * 1.3));          // over the mark, or the bird standing on it (a country's one line was at 0.6 until 2026-11-17: its flag's corner touched the bird's wing)
     return { x: s[0], y, size, box: { x: s[0], y: y + size / 2, half, tall: size + 8 } };
   }
 
@@ -8850,7 +8920,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // nothing came up there, so no capital). Not on a mark's own box (a round's dots, the label over a stop), as before.
     topHover = hover && (hover.pin || !boxes.some((b) => !b.way && !b.name && Math.abs(b.x - hover.x) < b.half && Math.abs(b.y - hover.y) < 12)) ? hover : null;
     const hq = topHover && topHover.pin ? project(topHover.p) : null, plate = topHover && !topHover.pin && S.mode !== 'fly' ? topHover : null;
-    hoverBox = hq ? labelOver(topHover.c, topHover.name, hq, !!topHover.c).box : plate ? pointerPlate(plate, 1, true) : null;
+    hoverBox = hq ? labelOver(topHover.c, topHover.name, hq, !!topHover.c || topHover.under !== undefined, topHover.under).box : plate ? pointerPlate(plate, 1, true) : null;
     // While the plate is up it carries the name of what the pointer is on, so that thing's own standing name is away, wherever
     // on it the pointer is: a country, a water is named once. (The plate stands over the pointer: with the pointer on the upper
     // half of a name its room does not reach that name, and "Egypt" would stand right under the plate "Egypt, Cairo".)
@@ -8904,9 +8974,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (alpha <= 0 || S.mode === 'fly') return;
     ctx.globalAlpha = alpha;
     if (S.replay && S.mode === 'over') drawReplayBird();
-    if (arrived) nameplate(arrived.c, arrived.name, arrived.x, arrived.y, 'name', arrived.sub ? arrived.c.name : null, arrived.fade * alpha, arrived.size);
-    const h = topHover, q = h && h.pin && project(h.p), l = q && labelOver(h.c, h.name, q, !!h.c);
-    if (l) nameplate(h.c, h.name, l.x, l.y, 'name', h.c ? h.c.name : null, alpha, l.size);
+    if (arrived) nameplate(arrived.c, arrived.name, arrived.x, arrived.y, 'name', arrived.sub ? underOf(arrived) : null, arrived.fade * alpha, arrived.size);
+    const h = topHover, q = h && h.pin && project(h.p), l = q && labelOver(h.c, h.name, q, !!h.c || h.under !== undefined, h.under);
+    if (l) nameplate(h.c, h.name, l.x, l.y, 'name', underOf(h), alpha, l.size);
     else if (h && !h.pin) pointerPlate(h, alpha);
     ctx.globalAlpha = 1;
   }
@@ -9141,9 +9211,15 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // opens the choices in a panel beside the card (in a narrow window right under the box: the card grows at its foot and nothing
   // above moves, steadyCard). While they are open the home globe shows where Study asks. (The player's picks of 2026-11-20, PLAN
   // 75; until then Study had a tab. The panel: their pick of 2026-12-02, PLAN, THE WHOLE LIST 5.) The panel's categories stand
-  // in two columns, the first filled before the second: half of them, rounded up, in each.
-  for (const b of [...document.querySelectorAll('#kinds button')]) if (!KINDS.includes(b.dataset.k)) b.remove();          // Rivers, on a page with no rivers
-  $('kinds').style.gridTemplateRows = 'repeat(' + Math.ceil($('kinds').children.length / 2) + ', auto)';
+  // in two columns, the first filled before the second, in the order of the picture they picked: the second column begins at Mountain ranges, whatever the
+  // count (--rows: the first column's count; on a page with none of the second column's lists, half of them, rounded up). In a window under 1000 px wide:
+  // three columns filled down, in the same order (--rows3).
+  for (const b of [...document.querySelectorAll('#kinds button')]) if (!KINDS.includes(b.dataset.k)) b.remove();          // a list made from records, on a page with none of its records
+  {
+    const n = $('kinds').children.length, second = ['m', 'p', 'd', 'i'], first = KINDS.filter((k) => !second.includes(k)).length;
+    $('kinds').style.setProperty('--rows', first < n ? first : Math.ceil(n / 2));
+    $('kinds').style.setProperty('--rows3', Math.ceil(n / 3));
+  }
   const studyShut = () => { studyOpen = false; $('study-pick').hidden = true; $('study-what').setAttribute('aria-expanded', 'false'); showWhere(); };
   $('study-what').addEventListener('click', () => {
     studyOpen = !studyOpen; $('study-pick').hidden = !studyOpen; $('study-what').setAttribute('aria-expanded', String(studyOpen));
@@ -9152,9 +9228,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function showStudy() {
     for (const b of document.querySelectorAll('#kinds button')) b.setAttribute('aria-pressed', String(save.study.kinds.includes(b.dataset.k)));
     for (const b of document.querySelectorAll('#where button[data-r]')) b.setAttribute('aria-pressed', String(save.study.where.includes(b.dataset.r)));
-    // what Study asks, as one line: "Everything in the world", "Countries and capitals of Africa and Asia"
-    const names = { c: 'countries', k: 'capitals', y: 'cities', f: 'flags', s: 'seas', r: 'rivers' }, list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
-    const says = (save.study.kinds.length === KINDS.length ? 'everything in ' : list(save.study.kinds.map((k) => names[k])) + ' of ') + (save.study.where.includes('World') ? 'the world' : list(save.study.where.map((r) => (r === 'Americas' ? 'the Americas' : r))));
+    // what Study asks, as one line that never names more than five lists: "Everything in the world"; five lists or fewer, "Countries and capitals of Africa
+    // and Asia"; six or more but not all, "Everything in the world except seas", "Everything in Africa and Asia except peaks and deserts" (the lists in the
+    // panel's order)
+    const names = { c: 'countries', k: 'capitals', f: 'flags', y: 'cities', s: 'seas', l: 'lakes', r: 'rivers', m: 'mountain ranges', p: 'peaks', d: 'deserts', i: 'islands' }, list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+    const where = save.study.where.includes('World') ? 'the world' : list(save.study.where.map((r) => (r === 'Americas' ? 'the Americas' : r))), on = KINDS.filter((k) => save.study.kinds.includes(k)), off = KINDS.filter((k) => !on.includes(k));
+    const says = !off.length ? 'everything in ' + where : on.length <= 5 ? list(on.map((k) => names[k])) + ' of ' + where : 'everything in ' + where + ' except ' + list(off.map((k) => names[k]));
     $('study-says').textContent = says[0].toUpperCase() + says.slice(1);
   }
   for (const b of document.querySelectorAll('#kinds button')) b.addEventListener('click', () => {
@@ -9708,7 +9787,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (S.mode === 'over' && S.game === 'study') {          // a delivered capital's symbol: its name and its country's (the player, 2026-11-16: "if I hover over the capital, it should say the name of the capital and which country it's in. If possible, the flag")
       for (const d of S.drops) {
         const q = d.city && !(S.replay && d.seq > reached()) && project(d.p);
-        if (q && Math.hypot(q[0] - x, q[1] - y) < 11 * view.mk) return { x: q[0], y: q[1], name: d.city, c: d.c || null, p: d.p, pin: true };
+        if (q && Math.hypot(q[0] - x, q[1] - y) < 11 * view.mk) return { x: q[0], y: q[1], name: d.city, c: d.c || null, under: d.under, p: d.p, pin: true };
       }
     }
     // A name that stands on the globe is the handle of what it names, as a label is on any map: the pointer on the name
@@ -10528,7 +10607,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     tqSpotsFit(); tqLine(); tqClueFit(); measure();
   }
 
-  window.birdsEye = { MORE, mapCls, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
+  window.birdsEye = { MORE, mapCls, KINDS, SPLIT, windowOf, REC_LETTER, homeSub, homeFlag, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
     idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, placeAsk, lineFromBird, kmNote, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
     outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
