@@ -1320,6 +1320,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return R_KM * Math.acos(clamp(dot(unit(lon1, lat1), unit(lon2, lat2)), -1, 1));
   }
   const wrapLon = (x) => x - 360 * Math.floor((x + 180) / 360);
+  // AN EDGE THAT IS A CUT IN THE DATA, NOT A COAST: both its ends on the 180th meridian, or both round the South Pole (lon, lat in degrees). Natural Earth cuts a
+  // land there and closes its ring along the cut (Antarctica, Russia, Fiji). No border is drawn along such an edge: the map's borders (the GL build's segs)
+  // and Explore's ink border of the land you came down in (tracePath's open form; PLAN 151).
+  const cutEdge = (x0, y0, x1, y1) => (Math.abs(x0) > 179.98 && Math.abs(x1) > 179.98) || (y0 < -89.9 && y1 < -89.9);
 
   // ---------- the camera ----------
   // The camera hangs straight above a point on the globe with north up. Its height above the
@@ -1635,8 +1639,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         for (const p of us) verts.push(p[0], p[1], p[2], mid[0], mid[1], mid[2], rad);
         for (let i = 0; i < n; i++) index.push(base, base + 1 + i, base + 1 + ((i + 1) % n));
         // no border along the 180th meridian or round the pole: those edges are cuts in the data, not coasts
-        const cut = (i) => { const j = (i + 1) % n, x0 = pts[i * 2], y0 = pts[i * 2 + 1], x1 = pts[j * 2], y1 = pts[j * 2 + 1];
-          return (Math.abs(x0) > 179.98 && Math.abs(x1) > 179.98) || (y0 < -89.9 && y1 < -89.9); };
+        const cut = (i) => { const j = (i + 1) % n; return cutEdge(pts[i * 2], pts[i * 2 + 1], pts[j * 2], pts[j * 2 + 1]); };
         for (let i = 0; i < n; i++) { if (cut(i)) continue; const a = us[i], b = us[(i + 1) % n]; segs.push(a[0], a[1], a[2], b[0], b[1], b[2]); }
       }
       ranges.push([first, index.length - first]);
@@ -4967,17 +4970,24 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // of the screen's edges and the card, and sits inside its own country where it can.
   const CELL = 16;
   // a shape's rings (lon, lat in hundredths of a degree) traced on the screen into a Path2D
-  function tracePath(path, rings) {          // path.box: the box round what was traced, as drawn (null: nothing in sight)
+  // open: the path is a border to stroke, so an edge that is a cut in the data (cutEdge) is no part of it, and a ring with such an edge is not closed across
+  // it (PLAN 151: Antarctica's ring runs down the 180th meridian to the pole, and Explore's border drew that edge as a straight line into the continent; the
+  // lead's decision, the map's own rule for borders). A ring with no such edge is traced as it always was; the fill (the wash's hole) is never open.
+  const ringCut = (r) => { for (let i = 0, m = r.length; i < m; i += 2) { const j = (i + 2) % m; if (cutEdge(r[i] / 100, r[i + 1] / 100, r[j] / 100, r[j + 1] / 100)) return true; } return false; };          // a ring (hundredths of a degree) with such an edge
+  function tracePath(path, rings, open) {          // path.box: the box round what was traced, as drawn (null: nothing in sight)
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const r of rings) {
-      let pen = false;
-      for (let i = 0; i < r.length; i += 2) {
+      const m = r.length, cutAt = (i, j) => open && cutEdge(r[i] / 100, r[i + 1] / 100, r[j] / 100, r[j + 1] / 100), shut = !cutAt(m - 2, 0);
+      let pen = false, cuts = false;
+      for (let i = 0; i < m; i += 2) {
         const q = project(unit(r[i] / 100, r[i + 1] / 100));
         if (!q) { pen = false; continue; }
+        if (i && cutAt(i - 2, i)) { pen = false; cuts = true; }
         if (pen) path.lineTo(q[0], q[1]); else { path.moveTo(q[0], q[1]); pen = true; }
         if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
       }
-      if (pen) path.closePath();
+      if (!cuts && shut) { if (pen) path.closePath(); }
+      else if (pen && shut) { const q = project(unit(r[0] / 100, r[1] / 100)); if (q) path.lineTo(q[0], q[1]); }          // the ring's own last edge, when it is no cut
     }
     path.box = x1 >= x0 ? [x0, y0, x1, y1] : null;
     return path;
@@ -5310,7 +5320,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       for (const r of L.own.fine) {
         const one = tracePath(new Path2D(), [r]), b = one.box;
         hole.addPath(one);
-        if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= least) border.addPath(one);
+        if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= least) border.addPath(ringCut(r) ? tracePath(new Path2D(), [r], true) : one);          // a ring cut at the 180th meridian or the pole: its border open there (PLAN 151)
       }
     }
     else if (L.lands) {
@@ -5575,7 +5585,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const THE = new Set(['Bahamas', 'Central African Republic', 'Comoros', 'DR Congo', 'Dominican Republic', 'Maldives', 'Marshall Islands', 'Netherlands', 'Philippines', 'Republic of the Congo', 'Seychelles',
     'Solomon Islands', 'United Arab Emirates', 'United Kingdom', 'United States']);
   const the = (name) => (THE.has(name) ? 'the ' : '') + name;
-  const exactKm = (km) => Math.max(1, Math.round(km)).toLocaleString('en') + ' km';     // competitive: every km shows. Whole km: a pixel on the ground is 1 to 1.6 km
+  const shownKm = (km) => Math.max(1, Math.round(km));          // the whole km a player reads (exactKm), and what the judge holds against a round's edge (byEdge)
+  const exactKm = (km) => shownKm(km).toLocaleString('en') + ' km';     // competitive: every km shows. Whole km: a pixel on the ground is 1 to 1.6 km
+  // A LANDING JUST PAST THE EDGE COUNTS AS CORRECT (the owner's pick of 2026-12-16, by button: "Counts as correct (Recommended)": "A landing less than half a km
+  // past the edge is correct: 22.3 km for a range, 150.4 km for a city. Nothing else in the scoring changes."): a landing is correct when its distance, rounded
+  // to the whole km the row and the card show (shownKm), is the round's edge or less. Read by the judge alone (lineJudge, spotJudge, judge); an edge of 0 km
+  // (an island with no band) is not changed. (Until then a landing 22.3 km from a range read "22 km away" and was incorrect: THE WHOLE LIST 178.)
+  const byEdge = (d, km) => d <= km || (km > 0 && shownKm(d) <= km);
   // The day is the player's own calendar day, as Wordle's is: everyone gets the same five for the same date, each from
   // their own midnight. (Until 2026-11-12 it was London's: the trip changed at 7 pm in New York, and a trip at 6 pm one
   // day and 8 pm the next broke the streak.)
@@ -5708,7 +5724,26 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (onPlace(R.line, lon, lat)) return [lon, lat];
     let best = Infinity, at = [R.lon, R.lat];
     for (const l of R.line.lines) for (let i = 0; i < l.length; i += 2) { const d = kmBetween(lon, lat, l[i] / 100, l[i + 1] / 100); if (d < best) { best = d; at = [l[i] / 100, l[i + 1] / 100]; } }
-    return lonLat(slerp(unit(at[0], at[1]), unit(lon, lat), R.km / best));
+    // THE GOAL LIES INSIDE THE EDGE BY 1 KM (the lead's MEDGE-1 of 2026-12-16): a point exactly R.km from the nearest corner point is judged a hair over the edge
+    // (22.0000000000793 km), so the game's own goal was judged incorrect for 92 of 271 records (audit/s56984498/km22.py). R.km less 1, never under 0. A record
+    // whose km is 0 (an island with no band): the nearest point of the island itself (pointOnPlace).
+    if (R.km > 0) return lonLat(slerp(unit(at[0], at[1]), unit(lon, lat), Math.max(0, R.km - 1) / best));
+    return pointOnPlace(R.line, at, lon, lat);
+  }
+  // The nearest point of a record itself, from its nearest corner point: the corner when the judge's own test (onPlace) holds there, else the point nearest
+  // to (lon, lat) of the first ring round the corner (0.05 to 1 km, 16 points) that onPlace holds (a corner lies on the outline, which the test can read
+  // either way: Hokkaido's read 0.0000949 km out); the corner when none does.
+  function pointOnPlace(L, at, lon, lat) {
+    if (onPlace(L, at[0], at[1])) return at;
+    for (const r of [0.05, 0.1, 0.25, 0.5, 1]) {
+      let near = null, nd = Infinity;
+      for (let i = 0; i < 16; i++) {
+        const b = (i / 16) * 2 * Math.PI, y = at[1] + (r / 111.19) * Math.cos(b), x = wrapLon(at[0] + ((r / 111.19) * Math.sin(b)) / Math.max(0.05, Math.cos(at[1] * RAD))), d = kmBetween(lon, lat, x, y);
+        if (d < nd && onPlace(L, x, y)) { near = [x, y]; nd = d; }
+      }
+      if (near) return near;
+    }
+    return at;
   }
   function goalOf(R, lon, lat) {
     if (shapeOf(R) === 'line') return lineGoal(R, lon, lat);
@@ -6140,7 +6175,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // country's fall (TRIP_K) from the band's edge, and its floor for a landing in a country of the line's own regions. d: how far from the line itself
   // ("97 km from the Niger"), 0 on it. part: on it, the stretch it is nearest to ([its names, why it counts, own, the one name shown]: for the note).
   function lineJudge(R, lon, lat) {
-    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = onPlace(L, lon, lat, n), at = locationAt(lon, lat);
+    const L = R.line, n = nearestOf(L.lines, 100, lon, lat, true), on = onPlace(L, lon, lat, n) || byEdge(n.km, L.km), at = locationAt(lon, lat);          // just past the band's edge: on it (byEdge)
     const same = !on && !!at.c && (at.c.rg || []).some((r) => L.rg.includes(r));
     return { right: on, d: on ? 0 : n.km, share: on ? 1 : liftBy(Math.exp(-Math.max(0, n.km - R.km - 1) / TRIP_K), same ? IN_REGION : 0), part: on ? L.parts[L.f[n.k][0]] : null };
   }
@@ -6148,8 +6183,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // and the record's regions.
   function spotJudge(R, lon, lat) {
     const at = locationAt(lon, lat), inC = R.home.some((c) => reaches(c.where, lon, lat)), same = !inC && !!at.c && (at.c.rg || []).some((r) => (R.spot.rg || []).includes(r));
-    const d = kmBetween(lon, lat, R.lon, R.lat);
-    return { right: d <= ringKm(R), d, share: pointShare(R, d, inC ? IN_COUNTRY : same ? IN_REGION : 0) };
+    const d = kmBetween(lon, lat, R.lon, R.lat), right = byEdge(d, ringKm(R));          // just past the circle's edge: correct, with the points of a landing on the edge
+    return { right, d, share: pointShare(R, right ? Math.min(d, ringKm(R)) : d, inC ? IN_COUNTRY : same ? IN_REGION : 0) };
   }
   function judge(R, lon, lat) {
     if (shapeOf(R) === 'line') return lineJudge(R, lon, lat);
@@ -6158,8 +6193,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const same = !inC && !!at.c && at.c !== R.c && (at.c.rg || []).some((r) => (R.c.rg || []).includes(r));
     const floor = inC ? IN_COUNTRY : same ? IN_REGION : 0, lift = (raw) => liftBy(raw, floor);
     if (areaRound(R)) { const A = areaOf(R), inA = A === R.c ? inC : reaches(A.where, lon, lat), d = inA ? 0 : kmToCountry(A, lon, lat); return { right: inA, d, share: inA ? 1 : lift(Math.exp(-Math.max(0, d - 1) / fallKm(R))) }; }
-    const d = kmBetween(lon, lat, R.lon, R.lat);
-    return { right: d <= ringKm(R), d, share: pointShare(R, d, floor) };
+    const d = kmBetween(lon, lat, R.lon, R.lat), right = byEdge(d, ringKm(R));          // just past the circle's edge: correct, with the points of a landing on the edge
+    return { right, d, share: pointShare(R, right ? Math.min(d, ringKm(R)) : d, floor) };
   }
   // The points of a landing at (lon, lat) that took `took` seconds and spent `used` energy, in a round whose fair time
   // is T.fair and whose cheapest flight costs T.cheap. The FAQ's example landings are scored by this too.
