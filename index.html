@@ -2784,6 +2784,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // (Until 2026-11-27 the first view took the new scale at once, its height times the change: the middle of the map kept its size, the rim did
     // not, and a whole globe grew 2.6% in the frame of Home in every game with a bar, at 1440 x 900: THE WHOLE LIST 115 (b).) The game's rules
     // (a flight's speed, the fits) read the room's own scale, view.F; only the drawing reads the camera's, cam.F.
+    wheelStop();
     const saved = Object.assign({}, cam), F1 = view.F, F0 = from.F || F1;
     aim(from.n, from.H, from.cx, from.cy, F0); const q0 = project(p);
     aim(to.n, to.H, to.cx, to.cy, F1); const q1 = project(p);
@@ -4551,6 +4552,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!keys.flap) flapSpent = false;
     const A = press && !S.look && rested();
     if (A && !A.free) { A.free = true; A.takeAt = S.t + FIT_BACK / 2; }
+    // Explore, Space let go before the take-off: the bird stays down, and the names are laid once more, for the view that has come back to it (drawAround)
+    const N = S.game === 'free' && bird.down ? S.around : null;
+    if (N && N.free && !N.second && !keys.flap) N.second = { L: birdLayout(N), t: Math.max(S.t, N.takeAt - (1 - GLIDE_OUT) * FIT_BACK / 2) };
     const L = S.look;
     if (!L) return;
     const back = L.go + L.hold;
@@ -4613,6 +4617,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const O = gaze;
     if (!O) return;
     if (TQ.dayOn && !now) return;          // the end of Trivia's day: the globe is the day's, with no way back to the bird
+    wheelStop();
     hover = mouse = null; drag.on = false; stage.classList.remove('dragging');
     if (now) { gaze = null; stage.classList.remove('looking'); return; }
     if (O.leaving) return;
@@ -4640,35 +4645,119 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // the gaps between cards included (the lead's decision 9, 2026-12-16). Beside the cards and above them it names as before.
   const overBar = (x, y) => { const e = $('console'); if (!e || !e.offsetParent) return false; const r = e.getBoundingClientRect(), s = stage.getBoundingClientRect(); return r.width > 0 && x + s.left >= r.left && x + s.left <= r.right && y + s.top >= r.top; };
   const lookPointed = (x, y) => { if (overBar(x, y)) return null; const A = S.game === 'trivia' && TQ.on && TQ.closed ? TQ.page : null; if (S.game === 'study' || (S.game === 'trivia' && !A)) return null; if (A) for (const n of A.names) { const b = n.box; if (b && Math.abs(b.x - x) < b.half && Math.abs(b.y - y) < b.tall) return { x, y, name: n.c.name, c: n.c, on: n }; } const b = gazeName; return b && Math.abs(b.x - x) < b.half && Math.abs(b.y - y) < b.tall ? { x, y, name: b.c.name, c: b.c, on: 'answer' } : pointed(x, y); };
-  function lookWheel(e) {
-    if (S.paused) return;
-    if (!looking()) { if (e.deltaY <= 0 || performance.now() - gazeOver < 400 || !lookStart()) return; }          // scrolling OUT begins it (not the tail of the scroll that has just ended it)
-    e.preventDefault();
-    const O = gaze, box = stage.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-    S.idle = 0; hover = null;
-    placeCamera();
-    const at = unproject(x, y);
-    O.H = clamp(O.H * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), view.H0, gazeWhole());
+  // THE WHEEL, or a pinch on a trackpad, zooms toward the pointer, as on any map: the home globe and an end globe (atlas.zoom, as near as the lowest view
+  // of a flight, as far as the whole globe; the player: "Should be able to zoom in on the Home Screen?") and the look-around's view (gaze.H). The spot
+  // under the pointer stays under it; looking around, while the pointer is well inside the globe: scrolling out ends on a globe that still faces where you were.
+  // A CLICK OF A WHEEL GLIDES to its zoom in WHEEL_SECS (the player's pick of 2026-12-17 from a trial page: "glide"; until then the view was there in one
+  // frame, 11 to 13% at a click). The way is Mapbox GL JS's and MapLibre's (scroll_zoom.ts): the click moves a target, and the zoom shown goes there in
+  // its logarithm on CSS's "ease"; a click that comes on the way moves the target on, and the new curve sets out at the speed the view has. What a click
+  // DECIDES (Home, back to the bird, an end globe's pause) it decides at once, by the target (wheelAim). A trackpad's event, a pinch, and every event
+  // when the system asks for less motion are applied at once: a trackpad sends its own glide. Any other move of the view ends the glide where it stands (wheelStop).
+  const WHEEL_SECS = 0.2, WHEEL_STEP = 4.000244140625;          // the step: what a wheel's click is a whole multiple of in Chrome and Safari on a Mac
+  const wheel = { run: null, kind: null, last: -1e9, held: null };          // run: the glide; kind, last: the gesture's, and when its last event came; held: a first event not told apart yet
+  function bezier(x1, y1, x2, y2) {          // CSS's cubic-bezier
+    const at = (a, b, t) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+    return (p) => {
+      if (p <= 0 || p >= 1) return clamp(p, 0, 1);
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 40; i++) { const t = (lo + hi) / 2; if (at(x1, x2, t) < p) lo = t; else hi = t; }
+      return at(y1, y2, (lo + hi) / 2);
+    };
+  }
+  const WHEEL_EASE = bezier(0.25, 0.1, 0.25, 1);
+  // O: the look-around (gaze), else the globe of the home screen or an end screen (atlas)
+  const zoomOf = (O) => (O === atlas ? atlas.zoom || 1 : O.H);
+  const zoomTo = (O, v) => { if (O === atlas) atlas.zoom = v; else O.H = v; };
+  const wheelRun = (O) => { const R = wheel.run; return R && R.O === O && R.mode === S.mode && R.last === zoomOf(O) ? R : null; };          // its glide, unless something else has set the zoom since
+  const wheelAim = (O) => { const R = wheelRun(O); return R ? R.to : zoomOf(O); };          // where a glide is going, else the zoom shown: for what decides by the zoom; what draws reads the zoom shown
+  function wheelStop() {
+    wheel.run = null;
+    if (wheel.held) { clearTimeout(wheel.held.timer); wheel.held = null; }
+  }
+  // Does the wheel do anything now? In a flight only while looking around, or, scrolling OUT, where a look-around can begin (not the tail of the scroll that has just ended it).
+  const wheelLive = (px) => S.mode !== 'fly' || (!S.paused && (looking() || (px > 0 && performance.now() - gazeOver >= 400 && canLook())));
+  function onWheel(e) {
+    const px = e.deltaY * (e.deltaMode === 1 ? 40 : 1);          // deltaY is read first: Firefox then gives px; an event in lines counts 40 px a line
+    const q = { px, pinch: e.ctrlKey, x: e.clientX, y: e.clientY }, now = performance.now(), gap = now - wheel.last;
+    if (wheelLive(px)) e.preventDefault();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { wheelZoom(q, true); return; }
+    // A wheel or a trackpad, by Mapbox's rules: the wheel's own step; a small value; else how far in how long. The first event of a gesture has no
+    // "how long": it waits 40 ms for a second. A gesture keeps its kind until 400 ms pass with no event.
+    wheel.last = now;
+    if (gap > 400) wheel.kind = null;
+    let kind;
+    if (q.pinch) kind = 'trackpad';
+    else if (px && px % WHEEL_STEP === 0) kind = 'wheel';
+    else if (px && Math.abs(px) < 4) kind = 'trackpad';
+    else if (px && gap > 400) {
+      wheel.held = { q, timer: setTimeout(() => { wheel.held = null; wheel.kind = 'wheel'; wheelZoom(q, false); }, 40) };
+      return;
+    } else kind = wheel.kind || (Math.abs(gap * px) < 200 ? 'trackpad' : 'wheel');
+    wheel.kind = kind;
+    const H = wheel.held;
+    if (H) { clearTimeout(H.timer); wheel.held = null; wheelZoom(H.q, kind === 'trackpad'); }
+    wheelZoom(q, kind === 'trackpad');
+  }
+  function wheelZoom(q, once) {          // once: the whole of it in this frame
+    if (!wheelLive(q.px)) return;
+    const look = S.mode === 'fly';
+    if (look) { if (!looking()) lookStart(); S.idle = 0; placeCamera(); }
+    hover = null;
+    const O = look ? gaze : atlas, box = stage.getBoundingClientRect(), x = q.x - box.left, y = q.y - box.top, at = unproject(x, y);
+    const least = look ? view.H0 : 1, most = look ? gazeWhole() : (S.mode === 'title' || !S.log.size ? view.Htitle : view.H1) / view.H0;
+    if (once) wheelStop();          // a trackpad's event on the way of a wheel's glide goes on from the view as it stands
+    const R = wheelRun(O), shown = zoomOf(O), to = clamp(wheelAim(O) * Math.exp((look ? 1 : -1) * q.px * (q.pinch ? 0.01 : 0.0015)), least, most);
+    if (once) zoomTo(O, to);
     // Explore: scrolled out to the whole globe, the home screen is back, the globe turned as the player has it (the player,
     // 2026-11-20: "after clicking on a country and then scrolling all the way out back to how the globe looked when it was
     // on the home screen, then it should return to the home screen ... The home screen card should return." PLAN 84). In
-    // the other games the whole globe is the look-around between two locations.
-    if (S.game === 'free' && e.deltaY > 0 && O.H >= gazeWhole() * 0.999) { goHome(true); return; }
-    for (let i = 0; i < 3 && at; i++) {          // the place under the pointer stays under it, as on any map, while the pointer is well inside the globe: scrolling out ends on a globe that still faces where you were
-      placeCamera();
-      if (Math.hypot(x - cam.cx, y - cam.cy) > 0.85 * cam.rho) break;
-      const q = projectLL(at[0], at[1]), k = cam.H / view.F / RAD;
-      if (!q) break;
-      O.lat = clamp(O.lat + (y - q[1]) * k, -80, 80);
-      O.lon = wrapLon(O.lon - ((x - q[0]) * k) / Math.max(0.2, Math.cos(O.lat * RAD)));
+    // the other games the whole globe is the look-around between two locations. (At the click whose target is the whole
+    // globe, from the view as it stands.)
+    if (look && S.game === 'free' && q.px > 0 && to >= gazeWhole() * 0.999) { goHome(true); return; }
+    if (!once) {
+      let ease = WHEEL_EASE;
+      if (R) { const v = R.ease(R.k + 0.01) - R.ease(R.k), a = 0.27 / Math.sqrt(v * v + 0.0001) * 0.01; ease = bezier(a, Math.sqrt(0.27 * 0.27 - a * a), 0.25, 1); }          // Mapbox's own curve that goes on at the speed the view has
+      wheel.run = { O, mode: S.mode, glide, x, y, at, from: Math.log(shown), to, k: 0, ease, last: shown };
     }
+    if (!look) {
+      if (!holdGlobe(null)) { atlas.to = null; atlas.secs = 0; S.tour = null; atlas.back = null; if (S.replay) S.replay.free = true; }
+      atlas.idle = 0;
+      showSkip();          // zoomed in or out again: the note under the globe says how to go on
+    }
+    if (once) underPointer(O, at, x, y);
     // Scrolling back in brings the view back: down at the height of the game's own view, with the bird on the screen.
     // Zoomed in on somewhere else (the bird out of the window), scrolling stops at the lowest view.
-    if (e.deltaY < 0 && O.own && O.H <= O.own.H * 1.03) {
+    if (look && q.px < 0 && O.own && to <= O.own.H * 1.03) {
+      const lon = O.lon, lat = O.lat;
+      if (!once) { zoomTo(O, to); underPointer(O, at, x, y); }          // asked of the view the glide is going to
       placeCamera();
-      const q = project(unit(bird.lon, bird.lat));
-      if (q && q[0] > 20 && q[0] < view.w - 20 && q[1] > 20 && q[1] < view.h - view.deck - 20) lookEnd();
+      const b = project(unit(bird.lon, bird.lat));
+      if (!once) { zoomTo(O, shown); O.lon = lon; O.lat = lat; placeCamera(); }
+      if (b && b[0] > 20 && b[0] < view.w - 20 && b[1] > 20 && b[1] < view.h - view.deck - 20) lookEnd();
     }
+  }
+  function underPointer(O, at, x, y) {          // turn the globe so that the spot is under the pointer again
+    const [south, north] = O === atlas ? [-60, 75] : [-80, 80];
+    for (let i = 0; i < 3 && at; i++) {
+      placeCamera();
+      if (O !== atlas && Math.hypot(x - cam.cx, y - cam.cy) > 0.85 * cam.rho) break;
+      const q = projectLL(at[0], at[1]), k = cam.H / view.F / RAD;
+      if (!q) break;
+      O.lat = clamp(O.lat + (y - q[1]) * k, south, north);
+      O.lon = wrapLon(O.lon - ((x - q[0]) * k) / Math.max(0.2, Math.cos(O.lat * RAD)));
+    }
+  }
+  function wheelTick(dt) {          // the glide, once a frame, on the frame's own time
+    const R = wheel.run;
+    if (!R) return;
+    if (R.O !== (S.mode === 'fly' ? gaze : atlas) || !wheelRun(R.O) || R.O.leaving || (glide && glide !== R.glide)) { wheel.run = null; return; }          // something else has the view now
+    if (keys.left || keys.right || keys.up || keys.down || drag.on) R.at = null;          // a key or a pull that was on already goes on turning the globe: no spot is held against it
+    R.k += dt / WHEEL_SECS;
+    const done = R.k > 1 - 1e-6;
+    zoomTo(R.O, done ? R.to : Math.exp(lerp(R.from, Math.log(R.to), R.ease(R.k))));
+    underPointer(R.O, R.at, R.x, R.y);
+    R.last = zoomOf(R.O);
+    if (done) wheel.run = null;
   }
   function lookTick(dt) {
     if (gaze && (S.mode !== 'fly' || !bird.down)) lookEnd(true);
@@ -4736,7 +4825,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       spawnAt: 0, history: [], endAt: 0, look: null, capAt: null, capAlso: null, capMore: [], capFit: null, named: null, around: null, gain: 0, idle: 0, fails: new Map(), saw: new Map(), sawCap: new Set(), newC: 0, sawN: 0, intro: null, began: null, replay: null });
     S.log = new Map();
     S.drops = [];
-    glide = null;          // no move of the view left over (the clock starts at 0 again)
+    glide = secondGone = null;          // no move of the view left over, no names on their way out (the clock starts at 0 again)
     for (const x of document.querySelectorAll('.ghost')) x.remove();          // nor a card's copy still fading
     lookEnd(true);
     fitClear();          // no rest of the view left over from the flight before, and no way back from one (the clock starts at 0 again: fitClear)
@@ -5575,10 +5664,20 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const at = project(unit(bird.lon, bird.lat)), far = Math.max(Math.log(fit.H / view.H0) / Math.log(4), at ? Math.hypot(at[0] - fit.rx, at[1] - fit.ry) / (600 * view.ui) : 1);
     return REVEAL * (1 + 1.25 * clamp(far, 0, 1));
   }
-  function aroundLayout(A) {
+  function placeBox() {          // the room the card of where you landed takes
     const cr = $('place').getBoundingClientRect(), st = stage.getBoundingClientRect();
-    const card = cr.width ? { x0: cr.left - st.left - 12, x1: cr.right - st.left + 12, y0: cr.top - st.top - 12, y1: cr.bottom - st.top + 12 } : null;
+    return cr.width ? { x0: cr.left - st.left - 12, x1: cr.right - st.left + 12, y0: cr.top - st.top - 12, y1: cr.bottom - st.top + 12 } : null;
+  }
+  // The names for the bird's own view, where a press of Space brings the view back to (placeCamera, with the rest let go).
+  function birdLayout(A) {
     const saved = Object.assign({}, cam);
+    aim(unit(bird.lon, bird.lat), heightFor(bird.a), view.w / 2 + (A.fit ? 0 : view.slide), view.gy);
+    const L = layoutAround(A, placeBox());
+    Object.assign(cam, saved);
+    return L;
+  }
+  function aroundLayout(A) {
+    const card = placeBox(), saved = Object.assign({}, cam);
     // A click on open water (A.high): the view keeps the height it had, the bird in the middle of the room beside the
     // card, so the water's coasts stay in sight (as first built the view went down to the ground: a window of plain blue).
     A.fit = fitFor(A, card) || (A.high ? { c: unit(bird.lon, bird.lat), H: A.high, rx: ((card && view.w > 900 ? card.x1 : 0) + view.w) / 2, ry: (card && view.w <= 900 ? card.y0 : view.h - view.deck) / 2, whole: true } : null);
@@ -5597,24 +5696,53 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // names over it, as in every other game. (Until 2026-11-19 all of it was drawn after the bird: a bird down on Athens
   // lay under the capital's symbol, its tail and a wing sticking out. The player, of a picture of it: "why is the bird
   // under the capital..". PLAN 131.)
+  // TWO SETS OF NAMES (the player's pick of 2026-12-17 from a trial page: "replaced"; until then the rest's names stayed after a tap of Space, 4.5 times
+  // their size in Brazil, a third of it in Belgium). A.L, laid for the rest, goes out at a press of Space, in the first part (GLIDE_OUT) of the view's way
+  // back to the bird, and never comes back. A.second, laid for the bird's own view, comes in when Space is let go before the take-off, in SECOND_IN seconds.
+  // A held press shows no second set. The wash and the border are the rest's until the take-off.
+  const SECOND_IN = 0.2;
+  const secondShown = (A) => (A && A.second ? (A.shown || 0) * smooth(clamp((S.t - A.second.t) / SECOND_IN, 0, 1)) : 0);
+  let secondGone = null;          // the second set on its way out, once the bird has left what it was laid for: a take-off, a click on another location
+  function secondLeave(A, a, secs) { secondGone = a > 0 ? { L: A.second.L, a, t: S.t, secs } : null; }
+  const setsDrawn = [];          // for the tests: the sets of names painted in this frame
   function drawAround(names) {
-    const A = S.around;
-    if (!A.L || (A.L.key !== view.w + 'x' + view.h + ':' + Math.round(view.slide) && !glideLeaving())) aroundLayout(A);          // the window changed size (on the way home the page is gone and the names fade where they stood)
-    const L = A.L, k = L.k;
+    const A = S.around, key = view.w + 'x' + view.h + ':' + Math.round(view.slide);
+    if (!A.L || (A.L.key !== key && !glideLeaving())) aroundLayout(A);          // the window changed size (on the way home the page is gone and the names fade where they stood)
+    if (A.second && A.second.L.key !== key && !glideLeaving()) A.second.L = birdLayout(A);
+    const L = A.L;
     // A click's move: what leaves goes first (GLIDE_OUT), the page and the names come after, on the move's clock; on the way
     // home they are what leaves. The card's own CSS transition is off while its opacity is set here each frame: it chased
     // each new value, and a page that came after another flickered (solid for a frame, then see-through, then solid).
     const shown = glideLeaving() ? 1 - smooth(glideP() / GLIDE_OUT) : glide && glide.A === A ? smooth(clamp((glideP() - GLIDE_OUT) / (1 - GLIDE_OUT), 0, 1)) : arrive((S.t - A.t) / A.T);
     if (A.shown !== shown) { A.shown = shown; const pl = $('place'); pl.style.transition = shown < 1 ? 'none' : ''; pl.style.opacity = shown < 1 ? shown.toFixed(3) : ''; }          // the card, on the same clock
-    // What was laid out for the view at rest rides with the map while the view comes to rest: every name on its own spot
-    // of the map and at the map's scale (z: how big the map is drawn now against how it will rest).
-    const z0 = cam.pxRad / L.pxRad, z = Math.abs(z0 - 1) < 1e-3 ? 1 : z0;
-    ctx.save();
-    ctx.globalAlpha = shown;
     if (!names) {
+      ctx.save();
+      ctx.globalAlpha = shown;
       aroundWash(A, L);
       if (L.wash) { ctx.globalAlpha = shown * 0.42; ctx.drawImage(L.wash, 0, 0, view.w, view.h); ctx.globalAlpha = shown; }
-      if (L.border) { ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 3.5 * k; ctx.stroke(L.border); }
+      if (L.border) { ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 3.5 * L.k; ctx.stroke(L.border); }
+      ctx.restore();
+    }
+    const back = A.free ? clamp(1 - (A.takeAt - S.t) / (FIT_BACK / 2), 0, 1) : 0;          // how far the view's way back to the bird has run
+    drawSet(L, names, shown * (1 - smooth(clamp(back / GLIDE_OUT, 0, 1))), 'rest');
+    if (A.second) drawSet(A.second.L, names, secondShown(A), 'second');
+    ctx.globalAlpha = 1;
+  }
+  function drawSecondGone(names) {
+    const N = secondGone, p = (S.t - N.t) / N.secs;
+    if (p >= 1) { secondGone = null; return; }
+    drawSet(N.L, names, N.a * (1 - smooth(clamp(p, 0, 1))), 'second');
+    ctx.globalAlpha = 1;
+  }
+  function drawSet(L, names, a, which) {          // one set: its marks, or its names; a: how much of it is there
+    if (a <= 0) return;
+    // What was laid out for the view at rest rides with the map while the view comes to rest: every name on its own spot
+    // of the map and at the map's scale (z: how big the map is drawn now against how it will rest).
+    const z0 = cam.pxRad / L.pxRad, z = Math.abs(z0 - 1) < 1e-3 ? 1 : z0, k = L.k;
+    if (names) setsDrawn.push({ which, L, a: a * veil, z });
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (!names) {
       for (const { it } of L.cities) {
         const q = project(it.p);
         if (!q) continue;
@@ -5634,7 +5762,6 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
     }
     ctx.restore();
-    ctx.globalAlpha = 1;
   }
 
   // ---------- Day Trip ----------
@@ -6084,6 +6211,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const T = S.trip;
     if (!T || T.lesson !== 'rule') return;
     const at = [bird.lon, bird.lat];
+    wheelStop();
     [atlas.lon, atlas.lat] = at; atlas.to = null; atlas.zoom = 1;
     let from = unit(at[0], at[1]);
     if (dot(from, unit(...T.start)) < -0.98) from = unit(at[0], at[1] + 20);       // no one way round from the far side
@@ -7429,7 +7557,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       } else if (!drag.on) {
         atlas.idle += dt;
         if (S.mode === 'title' && hover) atlas.idle = Math.min(atlas.idle, 0);          // the home globe holds still while the pointer is on a location: the plate by a resting pointer does not change by itself, and a click lands where it was aimed
-        if (atlas.idle > atlas.rest && !(atlas.zoom > 1)) atlas.lon = wrapLon(atlas.lon + atlas.spin * dt * clamp((atlas.idle - atlas.rest) / 2, 0, 1));          // zoomed in, it holds still
+        if (atlas.idle > atlas.rest && !(wheelAim(atlas) > 1)) atlas.lon = wrapLon(atlas.lon + atlas.spin * dt * clamp((atlas.idle - atlas.rest) / 2, 0, 1));          // zoomed in, it holds still
       }
       return;
     }
@@ -7506,7 +7634,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
 
     if (S.game === 'study' && !S.tickets.length && !S.intro && S.t >= S.spawnAt) addTicket();
     if (S.game === 'trip') tripTick(dt);
-    if (!bird.down && !$('place').hidden) { $('place').hidden = true; S.around = null; measure(); }
+    if (!bird.down && !$('place').hidden) { secondLeave(S.around, secondShown(S.around), GLIDE_OUT * FIT_BACK / 2); $('place').hidden = true; S.around = null; measure(); }          // the second set of names goes in the time the first went at its press
     for (const t of S.tickets) t.age += dt;
   }
 
@@ -7571,7 +7699,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     if (gaze && !gaze.leaving) {          // looking around: the player's own view, its middle in the middle of the room over the bar
       const O = gaze, e = smooth(clamp((S.t - (O.tc || O.t0)) / LOOK_SEAT, 0, 1));          // tc: the middle was sent to a new room since (Trivia's closed question: tqAnchor)
-      O.own = { n, H: Math.exp(logH) };          // the game's own view meanwhile: scrolling back in to it ends the look-around (lookWheel)
+      O.own = { n, H: Math.exp(logH) };          // the game's own view meanwhile: scrolling back in to it ends the look-around (wheelZoom)
       O.H = clamp(O.H, view.H0, Math.max(gazeWhole(), TQ.move ? Math.exp(TQ.move.h0) : 0));          // (Trivia: a move of the view that begins higher than the whole globe of a room just grown, the bar gone for the day's card, comes down through the move, not in its first frame)
       aim(unit(O.lon, O.lat), O.H, lerp(O.cx0, TQ.page && TQ.page.cx ? TQ.page.cx : view.w / 2, e), lerp(O.cy0, (view.h - view.deck) / 2, e));          // Trivia's closed question: the middle of the room beside its list (tqFit)
       return;
@@ -8666,7 +8794,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   let keyTurn = false;          // an arrow key is turning the home screen's globe or an end screen's (keyTurns)
   const ARROWS = new Map([['ArrowLeft', 'left'], ['a', 'left'], ['ArrowRight', 'right'], ['d', 'right'], ['ArrowUp', 'up'], ['w', 'up'], ['ArrowDown', 'down'], ['s', 'down']]);
   const turning = () => S.mode === 'over' && (S.replay ? !S.replay.done : !!S.legs && !!(atlas.to || S.tour || atlas.back));
-  const zoomedIn = () => (atlas.zoom || 1) > 1.0001;
+  const zoomedIn = () => wheelAim(atlas) > 1.0001;
   function holdGlobe(press) {
     if (!turning()) return false;
     globeHold.down = press ? [press[0], press[1], globeHold.on] : null;
@@ -8709,7 +8837,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (Math.abs(side) < 0.3 && Math.abs(at[1] - atlas.lat) < 0.3) return;
     atlas.back = { way: wayOf([[atlas.lon, atlas.lat], [atlas.lon + side, at[1]]], at, false), k: 0, secs: Math.max(1.3, Math.abs(side) / 90), to: at };
   }
-  function holdOff() {
+  function holdOff() {          // the globe is given another view: a flight's start, an end globe's, a round picked on it, its end skipped to, Home
+    wheelStop();
     Object.assign(globeHold, { on: false, still: 0, down: null, at: null });
     atlas.back = null;
     showSkip();
@@ -9027,7 +9156,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // cities' marks) and a Day Trip's or Ranked's answer (its circle, the line to it, a capital's symbol or a city's dot),
     // as Study's capitals always did (drawDrops, above). The bird stands on the ground it came down on. PLAN 131.
     veiled(true);
+    setsDrawn.length = 0;
     if ((S.mode === 'fly' && S.game === 'free' && S.around && bird.down) || glideLeaving()) drawAround(false);
+    if (secondGone) drawSecondGone(false);
     veiled(false);
     if (S.trip && S.trip.reveal && S.mode === 'fly') drawReveal();
     if (glide && !gliding()) glide = null;
@@ -9036,6 +9167,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     veiled(true);
     if (S.mode === 'fly' && S.game === 'free') { drawBelow(); if (S.around && bird.down) drawAround(true); }
     else if (glideLeaving()) drawAround(true);
+    if (secondGone) drawSecondGone(true);
     veiled(false);
     if (S.mode === 'fly') drawPull();
     placed.length = 0;
@@ -9107,6 +9239,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (!S.paused && !heldAt && !(exploring && (faqOn || howOn)) && !(moOn && S.mode !== 'title')) step(dt);          // a sheet over Explore: the flight waits under it; the moment a bird is earned too, away from home
     lookTick(dt);
     tqFrame();
+    wheelTick(dt);          // after every other writer of the view's zoom
     idkBtn.classList.toggle('off', S.mode === 'fly' && S.game === 'study' && (!bird.down || !!(S.tickets[0] && S.tickets[0].shown)));          // dimmed in the air and once the location is shown; never between two postcards
     const canPause = S.mode === 'fly' && !S.paused && !inRound() && !exploring;      // the pause button: there whenever pausing is allowed
     if (pauseBtn.hidden === canPause) pauseBtn.hidden = !canPause;
@@ -9168,6 +9301,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     if (k === 'f' && !e.repeat && S.mode === 'fly' && S.game === 'study') { idk(); e.preventDefault(); return; }          // "I don't know" (the player, 2026-11-26: "F should be the button for i dont know")
     if (k === 'e' && !e.repeat && S.paused && !$('end').hidden) { endFlight(); e.preventDefault(); return; }          // E ends a flight only where the pause card offers it
+    if (!e.repeat && (ARROWS.has(k) || k === ' ' || k === 'Enter')) wheelStop();          // a key that moves the view takes it as it stands
     // Trivia: Enter gives a question up and, once it is closed, brings the next; Space does that too once the bird has stood 0.8 sec at a closed question
     if (TQ.on && S.mode === 'fly' && !S.paused && (k === 'Enter' || (k === ' ' && TQ.closed && bird.down && S.t - TQ.closedT >= 0.8))) { if (!e.repeat) tqEnter(); e.preventDefault(); return; }
     if ((k === ' ' || k === 'Enter') && !e.repeat && looking() && !S.paused) lookEnd();          // looking around: the view comes back, and the same press goes on (the next location, or held, the take-off)
@@ -9755,6 +9889,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const drag = { on: false, x: 0, y: 0 };
   inkCanvas.addEventListener('pointerdown', (e) => {
     const back = performance.now() - backAt < 300;
+    wheelStop();          // a press takes the view as it stands
     flyPress = S.mode === 'fly' && e.button === 0 && !back ? [e.clientX, e.clientY, performance.now()] : null;
     if (S.mode === 'fly' && looking()) {          // looking around: the drag turns the globe
       if (e.button !== 0 || S.paused) return;
@@ -9832,26 +9967,6 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     return r && r.name ? { x, y, name: nameOf(r), c: r.c, sea: r.sea, w: r.w, s: r.s } : null;
   }
   const endDrag = () => { drag.on = false; pull.at = null; stage.classList.remove('dragging'); };          // the button up: a pull is over too
-  // The wheel, or a pinch on a trackpad, zooms the title globe and a results globe toward the pointer, as on any map:
-  // the place under the pointer stays under it. As near as the lowest view of a flight, as far as the whole globe.
-  // (The player: "Should be able to zoom in on the Home Screen?")
-  const onWheel = (e) => {
-    if (S.mode === 'fly') { lookWheel(e); return; }          // in a flight: looking around, once the bird is down
-    e.preventDefault();
-    const box = stage.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, at = unproject(x, y);
-    const whole = S.mode === 'title' || !S.log.size ? view.Htitle : view.H1;
-    atlas.zoom = clamp((atlas.zoom || 1) * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), 1, whole / view.H0);
-    if (!holdGlobe(null)) { atlas.to = null; atlas.secs = 0; S.tour = null; atlas.back = null; if (S.replay) S.replay.free = true; }
-    atlas.idle = 0; hover = null;
-    showSkip();          // zoomed in or out again: the note under the globe says how to go on
-    for (let i = 0; i < 3 && at; i++) {          // turn the globe so that place is under the pointer again
-      placeCamera();
-      const s = projectLL(at[0], at[1]), k = cam.H / view.F / RAD;
-      if (!s) break;
-      atlas.lat = clamp(atlas.lat + (y - s[1]) * k, -60, 75);
-      atlas.lon = wrapLon(atlas.lon - ((x - s[0]) * k) / Math.max(0.2, Math.cos(atlas.lat * RAD)));
-    }
-  };
   inkCanvas.addEventListener('wheel', onWheel, { passive: false });
   // The wheel over a corner button is the map's too: the button that brings the view back comes up under a pointer that
   // rests in that corner, and until 2026-11-20 scrolling stopped there (scrolling out to the home screen would stall).
@@ -9874,6 +9989,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const from = { n: cam.n.slice(), H: cam.H, cx: cam.cx, cy: cam.cy, F: cam.F }, plate = hover && !hover.pin ? Object.assign({}, hover) : null;
     const k0 = first ? Math.min(1, view.H0 / cam.H) : onMap(), was = first ? null : glide && glide.fly ? glideBird() : unit(bird.lon, bird.lat);
     let old = null;
+    const A0 = first ? null : S.around, a0 = secondShown(A0) * (1 - gazeK());          // the second set of names as it is on the screen (looking around, it is away)
     if (first) { old = ghost($('card')); clearTimeout(cardIn); $('card').style.animation = ''; takeOff('free'); }
     else { if (!looking()) old = ghost($('place')); lookEnd(true); fitClear(); S.look = null; }
     Object.assign(bird, { lon, lat: clamp(lat, -75, 80), a: 0, va: 0, vx: 0, vy: 0, down: true });
@@ -9886,6 +10002,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const G = glideStart('to', from, to, p, { k0, k1: Math.max(BIRD_LEAST, Math.min(1, view.H0 / to.H)), plate, A, fly: was });
     if (A) { A.t = S.t; A.T = G.T; }          // the page, the names and the view's rest on the move's clock
     ghostFade(old, $(first ? 'card' : 'place'), GLIDE_OUT * G.T);
+    secondLeave(A0, a0, GLIDE_OUT * G.T);
     plLand();          // THE PAPER AIRPLANE: a click on the globe in Explore
   }
   inkCanvas.addEventListener('pointerup', (e) => {
@@ -10109,6 +10226,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The view sets out from where the look-around stands to the closed question's own (tqFit), in the time a landing's view takes to rest.
   function tqGo() {
     const F = TQ.page.fit, ll = lonLat(F.c);
+    wheelStop();
     TQ.page.t = S.t;
     TQ.move = { t0: S.t, T: TQ.page.T, lon0: gaze.lon, lat0: gaze.lat, h0: Math.log(gaze.H), lon1: gaze.lon + ((ll[0] - gaze.lon + 540) % 360 - 180), lat1: clamp(ll[1], -80, 80), h1: Math.log(F.H) };
   }
@@ -10275,7 +10393,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const live = A.names.filter((n) => { const s = R && project(n.p), under = !!s && Math.hypot(s[0] - R.x, s[1] - R.y) < R.r + 4; if (under) { n.at = n.box = null; n.spot = undefined; } n.under = under; return !under; });
     // While the globe turns by itself, and until the player turns it: the results globe's own rule for a globe that turns by itself
     // (placeNames' `held`): a name stands on ONE spot and is left out while that spot is not free, so no name hops at the globe's rim.
-    if (A.held && (keys.left || keys.right || keys.up || keys.down || drag.on || Math.abs(gaze.H - A.held) > 1e-9)) A.held = 0;
+    if (A.held && (keys.left || keys.right || keys.up || keys.down || drag.on || Math.abs(wheelAim(gaze) - A.held) > 1e-9)) A.held = 0;
     let h = !drag.on ? hover : null;
     if (h && bb && Math.abs(bb.x - h.x) < bb.half && Math.abs(bb.y - h.y) < bb.up) h = null;
     if (!h && TQ.rowId) { const rc = tqC(TQ.rowId), rn = A.names.find((x) => x.c === rc), rs = rn && dot(rn.p, cam.n) >= cam.cos0 + 0.08 ? project(rn.p) : null; if (rs) h = { c: rc, name: rc.name, x: rs[0], y: rs[1], row: true }; }          // a row of the card pointed at: the built plate by the pointer, over that country
@@ -10328,7 +10446,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     const U = A.auto;
     if (!U) return;
-    if (keys.left || keys.right || keys.up || keys.down || drag.on || Math.abs(gaze.H - U.H) > 1e-9) { A.auto = null; return; }          // the player's now
+    if (keys.left || keys.right || keys.up || keys.down || drag.on || Math.abs(wheelAim(gaze) - U.H) > 1e-9) { A.auto = null; return; }          // the player's now
     if (S.t < U.t0) return;
     const k = Math.min(1, (S.t - U.t0) / U.secs), at = alongWay(U.way, steady(k));
     gaze.lon = at[0]; gaze.lat = clamp(at[1], -80, 80); S.idle = 0;
@@ -10640,7 +10758,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   window.birdsEye = { MORE, mapCls, KINDS, SPLIT, windowOf, REC_LETTER, homeSub, homeFlag, trivia: { TQ, start: tqStart, enter: tqEnter, frame: tqFrame, saved: tqSaved, flown: tqFlown, dayQs: tqDayQs, qpts: tqQPts, unit: tqUnit, score: tqDay, open: tqOpen, clueFit: tqClueFit, spotsFit: tqSpotsFit, BADFILL: TQ_BADFILL, page: () => TQ.page, ans: () => tqAns, close: tqClose, relay: tqRelay, results: tqResults, streak: tqStreak, dayOn: () => TQ.dayOn, dayOpen: tqDayOpen, dayFit: tqDayFit, dayRelay: tqDayRelay, dayTall: () => TQ.dayTall, cardSpots: tqCardSpots, view, address: ADDRESS, rules: { need: TQ_NEED, start: TQ_START, add: TQ_ADD, cost: TQ_COST, mult: TQ_MULT, faq: TQ_FAQ, worth: TRIVIA.worth }, ask: (k) => { TQ.qs[TQ.i] = typeof k === 'string' ? tqByKind(k) : k; tqQuestion(TQ.i); },
     flashes: () => flashes.filter((f) => f.tq).map((f) => [f.c.name, f.col, f.k]), boxes: () => placed.map((b) => ({ name: b.name || (b.bird ? 'BIRD' : '?'), box: [b.x - b.half, b.y - b.up, b.x + b.half, b.y + b.down].map(Math.round), flag: !!b.flag, sub: b.sub || '', lines: b.lines || null })) },          // Trivia, for the tests
     idk, canIdk, goodFor, explore, glide: () => glide, glideP, glideLook, howTo, pair: () => view.pair, homeNote: () => { showTripNote(); showKnown(); measure(); }, stackLines: (id) => { const c = PLAY.find((q) => q.id === id); ownName = true; try { return stackForm(c, c.name, 'name', null).lines; } finally { ownName = false; } }, hoverBox: () => hoverBox, slerp, showLeg, legView, STILL_DEG, reached, globeHold, holdGlobe, resumeGlobe, skipToEnd, label: () => arrived, lonLat, projectAt: (p) => project(p), land, lit: () => ({ by: hover ? hover.name : null, country: under ? under.name : null, water: wet ? nameOf(wet) : null, line: under && under.zone && zoneShow() > 0 ? under.name : null }), firstVisit: () => firstVisit, tutorRound, names: () => atlasNames, recolour, goHome, makeTrip, tripOf, tripEnd, tripNext, today, setRun: (k) => { runKind = k; }, fair: (km, kind) => fairSecs(km, kind), flightSecs, parFor, capKm, cheapFor, judge, ringKm, BURN, steps: D.steps, faqLegs: FAQ_LEGS, hardRow, roundWorth, landedBy, savedAsk, FIVE, ASKED, KNOWN, DAYS, TRIVIA, endlessRound, rankedLevel, rankedRounds, easiest, flagClue, capClue, capFlagClue, THE, atlas, beacon, flashes, S, bird, keys, cam, view, PLAY, ITEMS, WATERS, save, memOf, regionAt, locationAt, inZone, ZONED, kmToRings, nearestOf, PLACES, lineAsk, placeAsk, lineFromBird, kmNote, KIND, findOf, markName, whereOf, reaches, seaEdge, bOf, pKnow, outside, sanded, inRound, FREE, FACTS, glue, partAt, freeCities, fitv, landAt: (lon, lat) => { const p = LAND.find((q) => within(q, lon, lat)); return p ? p.id : null; }, held: () => !!heldAt, skill: () => save.skill, kmBetween, takeOff, step, target, goalOf, unit, heldRounds, nameBoxes,
-    outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
+    outlines: () => fx.filter((f) => f.lined && f.shownA > 0).map((f) => f.lined.id), dotsInked: () => dotsInked.slice(), OUTLINE, pull, pullBy, steerable, PULL_FULL, PULL_RING, hFor, look: () => gaze, wheelTick, wheelAim: () => wheelAim(gaze || atlas), nameSets: () => setsDrawn.map((q) => ({ which: q.which, L: q.L, a: q.a, z: q.z })), looking, canLook, lookStart, lookEnd, lookAnswer, answerNamed: () => answerNamed, birdRing: () => { const g = project(unit(bird.lon, bird.lat)); return g && birdRing(g); }, answerRoom: () => gazeName, lookK: gazeK, plate: () => plateSays, capLineOf: (id) => capLine(PLAY.find((c) => c.id === id)), plateRoom: (h) => pointerPlate(h, 1, true), hoverNow: () => (hover ? hover.name : null), project: projectLL, unproject, speedAt, FLY_TOP, FIT_BACK, FINE_FROM, FINE_SECS, steerHeld: () => steerHeld, tripStreak, placed, seen: () => seen, onMap: () => onMap(), kmToCountry, drawGlobe: () => drawGlobe(null), gl, run, draw, heightFor, setBird, give: (key) => addTicket(ITEMS.find((it) => it.key === key)) };
 
   stage.classList.add('atlas');
   if (gl) {
