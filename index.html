@@ -3036,6 +3036,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     ctx.restore();
     text(rest, left + d + markGap(so.size) + w / 2, y, so);
   }
+  // A capital that a round or a postcard asked for: its own name, the plate's first line, carries the mark too, as a capital's line under a country's name does
+  // (the player, 2026-12-22, of "Tirana" over "Albania" with the flag between it and its symbol on the map: "for someone who doesn't know albania at all, they
+  // would be confused if tirania or albania was describing the country vs capital. fix it by smply putting a capital symbol next to it"). bareName: the name alone.
+  const bareName = (str) => (str && str.startsWith(CAP_MARK) ? str.slice(CAP_MARK.length) : str);
   // the lines under a name (one, or a capital and a flag's note), and how far the last one's middle is below the name's
   const subLines = (sub) => (sub ? sub.split('\n') : []);
   const subFall = (o, n) => (n ? o.size + 1 + (n - 1) * (subPx(o) + 1) : 0);
@@ -3047,7 +3051,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const flag = c && c.flag ? c.flag : null;
     ctx.font = (o.italic ? 'italic ' : '') + (o.weight || 700) + ' ' + o.size + 'px ' + DISPLAY;
     if ('letterSpacing' in ctx) ctx.letterSpacing = o.track || '0.05em';
-    const tw = ctx.measureText(str).width, fh = flagH(size || basePx()), fw = flag ? (flag.width / flag.height) * fh : 0;
+    const tw = str.startsWith(CAP_MARK) ? subWidth(str, o.size) : ctx.measureText(str).width, fh = flagH(size || basePx()), fw = flag ? (flag.width / flag.height) * fh : 0;
     const so = Object.assign({}, o, { size: subPx(o), weight: 700, fill: o.sub || o.fill });
     const subs = subLines(sub), step = so.size + 1;
     ctx.font = (so.italic ? 'italic ' : '') + '700 ' + so.size + 'px ' + DISPLAY;
@@ -3057,14 +3061,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       return { x, y: (top + low) / 2, half: ((flag ? fw + 8 : 0) + Math.max(tw, sw)) / 2 + 4, tall: (low - top) / 2 + 4 };
     }
     if (!flag) {
-      text(str, x, y, o);
+      if (str.startsWith(CAP_MARK)) subText(str, x, y, o); else text(str, x, y, o);
       subs.forEach((line, i) => subText(line, x, y + o.size + 1 + i * step, so));
     } else {
       // the flag to the left; the name, and the lines under it, beside it and centred on it
       const total = fw + 8 + Math.max(tw, sw), left = x - total / 2, mid = y + subFall(o, subs.length) / 2, tx = left + fw + 8;
       ctx.drawImage(flagFor(c, fh), left, mid - fh / 2, fw, fh);
       if (!c.flagCut) { ctx.strokeStyle = 'rgba(19,38,59,.35)'; ctx.lineWidth = 1; ctx.strokeRect(left, mid - fh / 2, fw, fh); }
-      text(str, tx + tw / 2, y, o);
+      if (str.startsWith(CAP_MARK)) subText(str, tx + tw / 2, y, o); else text(str, tx + tw / 2, y, o);
       subs.forEach((line, i) => subText(line, tx + sws[i] / 2, y + o.size + 1 + i * step, so));
     }
     ctx.globalAlpha = 1;
@@ -3596,8 +3600,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if ('letterSpacing' in ctx) ctx.letterSpacing = o.track || '0.05em';        // as it will be drawn: else the width is whatever was drawn last
     ctx.textBaseline = 'middle';          // as it will be drawn (text): the letters' reach is counted from that line
     // how much farther this name's own letters reach than a plain name's (a capital M over the line, a round o under it)
-    const ink = ctx.measureText(str), more = { over: Math.max(0, (ink.actualBoundingBoxAscent || 0) - (ctx.measureText('M').actualBoundingBoxAscent || 0)), under: Math.max(0, (ink.actualBoundingBoxDescent || 0) - (ctx.measureText('o').actualBoundingBoxDescent || 0)) };
-    let w = ink.width;
+    const ink = ctx.measureText(bareName(str)), more = { over: Math.max(0, (ink.actualBoundingBoxAscent || 0) - (ctx.measureText('M').actualBoundingBoxAscent || 0)), under: Math.max(0, (ink.actualBoundingBoxDescent || 0) - (ctx.measureText('o').actualBoundingBoxDescent || 0)) };
+    let w = str.startsWith(CAP_MARK) ? subWidth(str, o.size) : ink.width;
     const ss = subPx(o), subs = subLines(sub), fall = subFall(o, subs.length);
     if (sub) { ctx.font = '700 ' + ss + 'px ' + DISPLAY; for (const line of subs) w = Math.max(w, subWidth(line, ss)); }
     const fh = flagH(basePx()), mid = fall / 2, half = o.size * 0.8;
@@ -4050,10 +4054,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // should be drawing a line, and it should just like display the flag without having to draw a line"; from a picture
       // of the same landing with and without it, by button: "No line". The name and flag stand right beside the country,
       // on a view that holds that one country. PLAN 127.)
-      Object.assign(placed[placed.length - 1], { name: str, cls, sub: disputed(c, str, sub)[1] || '', ink: (STYLE[cls] || {}).sub === INK, flag: !!(c && c.flag), ax: s[0], ay: s[1], rise: box.rise, drop: box.drop, px: box.px, a: alpha });      // for the tests: the lines under the name as drawn
+      Object.assign(placed[placed.length - 1], { name: bareName(str), capital: str.startsWith(CAP_MARK), cls, sub: disputed(c, str, sub)[1] || '', ink: (STYLE[cls] || {}).sub === INK, flag: !!(c && c.flag), ax: s[0], ay: s[1], rise: box.rise, drop: box.drop, px: box.px, a: alpha });      // for the tests: the lines under the name as drawn
       nameplate(c, str, x, y, cls, sub, alpha);
     }
-    f.at = p; f.name = str;          // what it names and where: another name's spot above the bird is judged against it (underY)
+    f.at = p; f.name = bareName(str);          // what it names and where: another name's spot above the bird is judged against it (underY)
     return f;
   }
   // AFTER AN INCORRECT LANDING ON A RIVER (E3): its name by the river's nearest point (p), never across the river. The second rivers trial the player flew stood it
@@ -4437,7 +4441,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     island: { find: 'Find the island', many: 'Find the islands', mark: MK_ISLAND, on: 'On', onMany: 'In', map: 'land', lit: 'border' },
     desert: { find: 'Find the desert', mark: MK_SAND, on: 'In', map: 'land', lit: 'soft' },
     range: { find: 'Find the mountain range', mark: MK_RANGE, on: 'In', map: 'land', lit: 'soft' },
-    peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On', map: 'name', pin: { half: 11.5, draw: (x, y, u) => peakAt(x, y, u) } },          // pin: the mark of its clue on the map (Claude's reading of the marks' rule, a mark is how a map draws the thing; not asked)
+    peak: { find: 'Find the mountain', mark: MK_PEAK, on: 'On', map: 'name', pin: { half: 11.5, draw: (x, y, u, rim) => peakAt(x, y, u, rim) } },          // pin: the mark of its clue on the map (Claude's reading of the marks' rule, a mark is how a map draws the thing; not asked)
   };
   // The table's columns "map" and "lit" are the player's picks of 2026-12-08, by button after flying the trial page of the first real records. map: the
   // lettering of the name on the map ('land': ink italics for an island, a desert, a mountain range; a mountain's stays a city's; water's by default).
@@ -7386,7 +7390,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const scored = landingScore(T, R, lon, lat, took, used), { right, d, tier, closeness, speed, energy, pts } = scored;
     T.score += pts;
     T.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
-    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)), pin: KIND[R.kind].pin || null } });
+    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, ...answerMark(R) } });
     T.results[T.results.length - 1].at = here.name || 'Open ocean';
     Object.assign(T.results[T.results.length - 1], { path: (T.trk || []).concat([[lon, lat, 0]]), from: T.from.slice(), goal: T.goal.slice(), land: [lon, lat] }); T.trk = null;
     // Ranked: a correct landing gives back what the flight cost, up to the cheapest flight and 1 more (ENERGY_BACK: the
@@ -7484,12 +7488,25 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const note = lineRound && right && scored.part && !scored.part[2] ? scored.part[3] : null;          // a stretch of another name (the Blue Nile, asked the Nile): its own name
     if (lineRound) { how = OVER; at = right ? p : T.reveal.to; }
     const pinHalf = (T.reveal.pin ? T.reveal.pin.half : T.reveal.cap ? 11.5 : 8.5) * view.mk;          // how far the answer's mark reaches from its spot: a record's own (a peak's), the capital's symbol, the city's ring
-    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || homeFlag(R), R.name, at, R.spot ? mapCls(R) : 'name', GROUND, sub || homeSub(R), how);          // a point's record (a peak): its country as a city's (homeFlag, homeSub)
+    const said = T.reveal.cap ? CAP_MARK + R.name : R.name;          // a capital's name wears the capital's mark on the plate too
+    const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || homeFlag(R), said, at, R.spot ? mapCls(R) : 'name', GROUND, sub || homeSub(R), how);          // a point's record (a peak): its country as a city's (homeFlag, homeSub)
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
-    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || homeFlag(R), R.name, R.p, R.spot ? mapCls(R) : 'name', sub || homeSub(R), pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
+    if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || homeFlag(R), said, R.p, R.spot ? mapCls(R) : 'name', sub || homeSub(R), pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
     T.after = S.t + Math.max(1.2, (!countryRound && !lineRound ? away : caps.secs === null ? lookAt(R.p) : caps.secs) + 0.3);          // a country asked: the view rests (tripCaps), or goes to the answer and comes back
   }
+  // THE MARK OF AN ANSWER THAT IS A POINT (a capital, a city, a mountain), the same on every map of a round: at the landing (drawReveal) and on the end globe
+  // (placeNames). pin: a point's record's own (a mountain's, KIND's pin); cap: the capital's symbol, a city that is one of its country's capitals too (capCity);
+  // neither: the city's mark. r: the star's radius, in units of the marks' scale. markReach: how far the mark's ink reaches from its spot, in px.
+  const answerMark = (R) => ({ cap: R.kind === 'capital' || R.kind === 'capflag' || (R.kind === 'city' && capCity(R.c, R.name)), pin: KIND[R.kind].pin || null });
+  // rim: where you came down on the answer itself, on the end globe: the landing's dot lies under the mark, so its green stands round it as a rim, RIM_W wide with
+  // the dot's own thin paper edge outside it, in units of the marks' scale (3.5 px and 2 px on a big screen).
+  function markAt(v, s, r, rim) {
+    if (rim && !v.pin) for (const [w, col] of [[RIM_W + RIM_EDGE, PAPER], [RIM_W, rim]]) { ctx.beginPath(); ctx.arc(s[0], s[1], markReach(v, r) + w * view.mk, 0, 7); ctx.fillStyle = col; ctx.fill(); }
+    if (v.pin) v.pin.draw(s[0], s[1], view.mk, rim); else if (v.cap) starAt(s[0], s[1], r, view.mk); else cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk);
+  }
+  const RIM_W = 2.35, RIM_EDGE = 1.35;
+  const markReach = (v, r) => (v.pin ? v.pin.half : v.cap ? r + 4.4 : CITY_RING + CITY_LINE / 2) * view.mk;
   // The line from where you came down to the answer, and the circle that counted. A country has neither: anywhere in it
   // counts, so a line to one spot of it would be untrue (and the distance scored is to its nearest edge). It is lit
   // and named. Out of sight, nothing points to it: the round is over (the player, 2026-11-12, of the edge arrow that
@@ -7506,9 +7523,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // a capital had the plain dot too: the first build of Day Trip, never looked at again. The player: "we have the
     // capital symbol there when it's listed on the second line underneath the country, so wanted to be consistent",
     // and of a picture of it: "definitely the symbol on the map".)
-    if (s && v.pin) { ctx.globalAlpha = rimDot(s, v.pin.half * view.mk); v.pin.draw(s[0], s[1], view.mk); ctx.globalAlpha = 1; }          // a point's record (a peak): the mark of its clue (KIND's pin)
-    else if (s && v.cap) { ctx.globalAlpha = rimDot(s, 10 * view.mk); starAt(s[0], s[1], 7, view.mk); ctx.globalAlpha = 1; }
-    else if (s) { ctx.globalAlpha = rimDot(s, 7 * view.mk); cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); ctx.globalAlpha = 1; }
+    if (s) { ctx.globalAlpha = rimDot(s, (v.pin ? v.pin.half : v.cap ? 10 : 7) * view.mk); markAt(v, s, 7); ctx.globalAlpha = 1; }          // a point's record (a peak): the mark of its clue (KIND's pin)
   }
   // Ranked's draw (the player's pick of 2026-11-15, from a picture of three games in a row, after a friend "got china in
   // all of them", "the same capital 2x" and "brazil asked in 3 different ways": "we should change it in a creative way").
@@ -7836,7 +7851,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // stands it after an incorrect landing, in water's lettering, never across the river (placeNames); the river is lit while its row is picked (drawLit).
     // Until then a river's row was drawn as a city's: a white dot at the middle of its longest line, the name under it.
     const foot = T.results.map((r, i) => (T.rounds[i].line && r.land ? (inPlace(T.rounds[i].line, r.land[0], r.land[1]) ? unit(r.land[0], r.land[1]) : lineFoot(T.rounds[i].line.lines, 100, r.land[0], r.land[1])) : null));
-    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', water: !!T.rounds[i].line && mapCls(T.rounds[i]) === 'sea', i }));
+    atlasNames = T.results.map((r, i) => ({ c: T.rounds[i].c || null, line: T.rounds[i].line || null, p: T.rounds[i].line ? foot[i] : r.p, name: T.rounds[i].line ? T.rounds[i].say : r.name, city: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag', mark: !T.rounds[i].line && r.kind !== 'country' && r.kind !== 'flag' ? answerMark(T.rounds[i]) : null, water: !!T.rounds[i].line && mapCls(T.rounds[i]) === 'sea', i }));
     const mid = norm(T.results.slice(-12).reduce((a, r) => [a[0] + r.p[0], a[1] + r.p[1], a[2] + r.p[2]], [1e-9, 0, 0]));
     const [lon, lat] = T.results.length ? lonLat(mid) : from;
     atlas.from = from; atlas.to = [lon, clamp(lat, -45, 60)]; atlas.k = 0; atlas.secs = 0; S.tour = null; atlas.lon = from[0]; atlas.lat = from[1]; atlas.spin = 0; atlas.idle = 0;
@@ -7985,7 +8000,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const sub = (spot ? own : own + ', ' + exactKm(off) + ' away') + (it.kind === 'k' ? capNote(c) : '');          // "France, 120 km away": a distance says what it is (the player's pick, as the number by the line to a capital); whole km, as Day Trip's and Ranked's rows and the judge (byEdge) read it (the owner's pick of 2026-12-17: until then rounded to tens, so a postcard 150.5 to 154.9 km out read "150 km away" and was not delivered)
       S.drops.push({ p: city, from: p, t: S.t, city: cityName, km: pointKm(it), y: it.kind === 'y' ? 1 : 0, pin: it.rec ? it.R.kind : null });          // y: a city, which wears the city's mark; pin: a record's own (a mountain's: KIND's pin)
       if (!it.rec) flash(c, 1, FLASH);
-      label(flagOf, cityName, city, it.rec ? mapCls(it.R) : 'name', GROUND, sub, OVER);
+      label(flagOf, it.kind === 'k' ? CAP_MARK + cityName : cityName, city, it.rec ? mapCls(it.R) : 'name', GROUND, sub, OVER);
       ring(city, 10, spot ? 26 : 16, INK, 2.5, 0.5);          // the rings start at the symbol's own edge (10: its half width) and just outside it, so they never cross the symbol that stands there from the landing on
       if (spot) ring(city, 12, 44, PAPER, 3, 0.7);
       S.drops[S.drops.length - 1].hold = Math.max(LOOK, lookAt(city));
@@ -8618,9 +8633,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // A peak's mark on the map: the triangle with a snow cap of its clue (MK_PEAK), at the clue's own size in units of u, on a paper edge so that it reads
   // on any land (the capital's symbol and the city's ring stand on paper too).
-  function peakAt(x, y, u) {
+  function peakAt(x, y, u, rim) {          // rim: the verdict's color round it (markAt)
     const tri = () => { ctx.beginPath(); ctx.moveTo(x, y - 8.5 * u); ctx.lineTo(x + 10 * u, y + 8.5 * u); ctx.lineTo(x - 10 * u, y + 8.5 * u); ctx.closePath(); };
     ctx.lineJoin = 'round';
+    if (rim) { tri(); ctx.strokeStyle = PAPER; ctx.lineWidth = (5.2 + 2 * (RIM_W + RIM_EDGE)) * u; ctx.stroke(); tri(); ctx.strokeStyle = rim; ctx.lineWidth = (5.2 + 2 * RIM_W) * u; ctx.stroke(); }
     tri(); ctx.strokeStyle = PAPER; ctx.lineWidth = 5.2 * u; ctx.stroke();
     tri(); ctx.fillStyle = INK; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6 * u; ctx.stroke();
     ctx.beginPath();
@@ -8655,13 +8671,14 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // draws itself out from where you landed to it. (Until 2026-11-15 a small card flew along that line for 0.8 s and
   // turned into the symbol at its end. The player: "some weird boxy shape ... like it's buffering", "It's literally
   // just a box. Who would even know that that's a postcard?")
+  const starFar = () => 6 * clamp(0.7 + (cam.pxRad / R_KM) * 0.5, 0.75, 1);          // the symbol's star on Study's maps and on every end globe: smaller where the map is
   function drawDrops() {
-    const big = clamp(0.7 + (cam.pxRad / R_KM) * 0.5, 0.75, 1);
+    const star = starFar();
     const capDraw = (A) => {          // where a landing shows a capital (markCapital): it leaves as its name does (label); false once it is gone
       const age = S.t - A.t;
       if (A.left === undefined && !bird.down) A.left = Math.max(age, 1.2);
       const a = A.left === undefined ? 1 : clamp(1 - (age - A.left) / 0.35, 0, 1), s = capSpot(A);
-      if (s && a > 0) { ctx.globalAlpha = a * (1 - gazeK()) * rimDot(s, 10 * view.mk); starAt(s[0], s[1], 6 * big, view.mk); ctx.globalAlpha = 1; }          // away with the landing's names while the player looks around
+      if (s && a > 0) { ctx.globalAlpha = a * (1 - gazeK()) * rimDot(s, 10 * view.mk); starAt(s[0], s[1], star, view.mk); ctx.globalAlpha = 1; }          // away with the landing's names while the player looks around
       return a > 0;
     };
     if (S.mode === 'fly') {
@@ -8687,7 +8704,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         const s = project(d.p);
         if (s && pin > 0 && !(S.replay && S.mode === 'over' && d.seq > reached())) {          // on Study's end globe: when the line reaches it
           ctx.globalAlpha = pin * rimDot(s, 10 * view.mk);
-          if (d.pin) KIND[d.pin].pin.draw(s[0], s[1], view.mk); else if (d.y) cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); else starAt(s[0], s[1], 6 * big, view.mk);          // a mountain's: its clue's mark (KIND's pin), as a Day Trip's answer          // a city's mark at the size of every map's (Day Trip's answer)
+          if (d.pin) KIND[d.pin].pin.draw(s[0], s[1], view.mk); else if (d.y) cityAt(s[0], s[1], CITY_RING * view.mk, CITY_LINE * view.mk); else starAt(s[0], s[1], star, view.mk);          // a mountain's: its clue's mark (KIND's pin), as a Day Trip's answer          // a city's mark at the size of every map's (Day Trip's answer)
           ctx.globalAlpha = 1;
         }
         continue;
@@ -9723,8 +9740,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The way the bird went, in plain ink with no edge round it. TWO widths and no more (the player: "a certain thickness
   // when you were flapping and thin when you weren't ... cleaner"): thin the whole way, and over it each stretch of
   // flapping as one thick line whose ends are rounded, so thick meets thin without a hard edge.
-  function flown(c, L, u) {
-    const n = L.pts.length, P = L.pts.map((q) => project(q[0]));
+  function flown(c, L, u, end) {          // end: where the landing's dot is drawn (dotAt): the line's last 60 px lean over to it, evenly
+    const n = L.pts.length, P = L.pts.map((q) => project(q[0])), l = end && P[n - 1], dx = l ? end[0] - l[0] : 0, dy = l ? end[1] - l[1] : 0;
+    if (dx || dy) for (let i = n - 1, way = 0, last = l; i >= 0 && P[i] && way < 60 * u; i--) { way += Math.hypot(P[i][0] - last[0], P[i][1] - last[1]); last = P[i]; const k = Math.max(0, 1 - way / (60 * u)); P[i] = [P[i][0] + dx * k, P[i][1] + dy * k]; }
     c.strokeStyle = INK; c.lineCap = 'round'; c.lineJoin = 'round';
     c.lineWidth = THIN * u; c.beginPath();
     for (let i = 0, pen = false; i < n; i++) { if (!P[i]) { pen = false; continue; } if (pen) c.lineTo(P[i][0], P[i][1]); else c.moveTo(P[i][0], P[i][1]); pen = true; }
@@ -9740,11 +9758,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   // The two ends of a round: where it started a paper-white dot, where it came down a green or a red one (the player:
   // "Maybe white origin dot with the already existing green/red end dots"). The same size, so they read as a pair.
-  function endDot(c, p, u, fill, edge) {
-    const s = project(p);
+  function endDot(c, p, u, fill, edge, at) {          // at: where on the screen, when not at p's own spot (dotAt)
+    const s = at || project(p);
     if (s) { c.beginPath(); c.arc(s[0], s[1], 5.5 * u, 0, 7); c.fillStyle = fill; c.fill(); c.strokeStyle = edge; c.lineWidth = (edge === INK ? 1.5 : 2) * u; c.stroke(); }
   }
-  const startDot = (c, L, u) => endDot(c, L.from, u, PAPER, INK), landDot = (c, L, u) => endDot(c, L.land, u, L.right ? GOOD : BAD, PAPER);
+  const startDot = (c, L, u) => endDot(c, L.from, u, PAPER, INK), landDot = (c, L, u, at) => endDot(c, L.land, u, L.right ? GOOD : BAD, PAPER, at);
   // What the three lines of a round mean, under the globe they are drawn on. The player asked: "do u think we need an
   // explanation for what the thick and thin regions of the line mean?" Each line as it is drawn on the globe, in
   // paper-white on the dark, with no box. The words are the player's: "flapping" (2026-11-13: 'change "flying up" to
@@ -9804,13 +9822,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (!met(L, P)) landDot(c, L, u);
     });
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ga * FAINT; ctx.drawImage(sheet, 0, 0); ctx.restore();
-    if (P) { arc(P.from, P.to, INK, 2.2 * u, [0.1, 6 * u]); flown(ctx, P, u); startDot(ctx, P, u); landDot(ctx, P, u); }          // both lines leave the white dot; the verdict's dot is on top
+    if (P) { arc(P.from, P.to, INK, 2.2 * u, [0.1, 6 * u]); flown(ctx, P, u, P.point ? dotAt(P) : null); startDot(ctx, P, u); if (!P.point) landDot(ctx, P, u); }          // both lines leave the white dot; the verdict's dot is on top (a point's: with its mark, placeNames)
     if (P) wayKey(u);
   }
   // What the names on a title or results globe keep off: the capital pins of a Study flight, and on a trip's globe the
   // two ends and the dotted shortest route of the round picked, so a name never hides the verdict the landing's dot
-  // wears, nor where that round started. (A city's name stands
-  // round its dot anyway: when you came down right on the city, that dot is the city's, see placeNames.)
+  // wears, nor where that round started.
   function nameBoxes() {
     const boxes = arrived ? [arrived.box] : [];
     for (const d of S.drops) {
@@ -9819,8 +9836,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (s) boxes.push({ x: s[0], y: s[1], half: 10 * view.mk });          // the pin is 9.5 across each way, times the scale of the marks
     }
     if (S.mode === 'over' && S.trip && S.legs) {
-      const L = S.legs[S.focus], s = L && project(L.land), t = L && L.point && project(L.ans);
-      if (s && !(t && Math.hypot(s[0] - t[0], s[1] - t[1]) < 14 * view.ui)) boxes.push({ x: s[0], y: s[1], half: 8 * view.ui });
+      const L = S.legs[S.focus], s = L && (L.point ? dotAt(L) : project(L.land));
+      if (s && !dotUnder(L)) boxes.push(Object.assign({ x: s[0], y: s[1], half: 8 * view.ui }, L.point ? { tall: 14 * view.ui } : {}));          // by an answer's mark the landing's dot can stand close: the name keeps off the dot's own height, no more
       // ... and off the dot where it started and off its dotted shortest route: a name over the first dots made that line
       // seem to start at the name (the player, of "Jordan" there: "two paths coming from different origins")
       const f = L && project(L.from);
@@ -9831,6 +9848,37 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
     }
     return boxes;
+  }
+  // A CORRECT LANDING so near that its dot lies under the answer's mark (its middle within the mark's reach): the mark wears the dot's green as a rim. Decided for the
+  // view the globe rests in (fresh: settleNames), and kept while the globe turns, so the dot does not become a rim and back on the way; zoomed in until it is clear
+  // of the mark, it is a dot. An incorrect landing never has a rim (a red ring round the answer said that the answer was wrong): its dot stands beside the mark (dotAt).
+  function dotUnder(L, fresh) {
+    const a = L && L.point && L.right ? atlasNames.find((q) => q.i === S.legs.indexOf(L)) : null, s = a && a.mark && project(a.p), l = s && project(L.land);
+    if (!l) return false;
+    const d = Math.hypot(l[0] - s[0], l[1] - s[1]) / markReach(a.mark, starFar());
+    if (fresh || L.under === undefined) L.under = d <= 1; else if (L.under ? d > 1.25 : d < 0.8) L.under = !L.under;
+    return L.under;
+  }
+  // Where the landing's dot of a round whose answer is a point is drawn: at its own spot; an incorrect one so near that the mark would hide it, in its true direction
+  // from the mark, just so far out that two thirds of the dot's width, its paper edge counted, show outside the mark's ink. A mountain's ink reaches as far as its triangle does that way.
+  function dotAt(L) {
+    const l = project(L.land), a = atlasNames.find((q) => q.i === S.legs.indexOf(L)), s = l && a && a.mark && project(a.p);
+    if (!s || L.right) return l;
+    const x = l[0] - s[0], y = l[1] - s[1], d = Math.hypot(x, y), [ux, uy] = d > 0.01 ? [x / d, y / d] : [0, -1];
+    const ink = a.mark.pin ? Math.min(15.8, ...[[0, 1, 8.5], [0.862, -0.507, 4.31], [-0.862, -0.507, 4.31]].map(([nx, ny, h]) => { const k = nx * ux + ny * uy; return k > 0.05 ? (h + 2.6) / k : 99; })) * view.mk : markReach(a.mark, starFar());
+    const far = Math.max(d, ink + 6.5 * view.ui / 3);
+    return [s[0] + ux * far, s[1] + uy * far];
+  }
+  // Where an answer's name stands by its mark: to its RIGHT, so that it reads "(star) Tirana" as a capital does everywhere: level with it, over any line
+  // (its paper edge lies over it), else, where a dot of the round stands there, a step up, else a step down, its first letter always right of the mark's middle; never to its left (the player, 2026-12-22, of "Tirana" left of its symbol: "no. put the capital
+  // symbol to the left of "tirana""). Then over it and under it, only for a mark whose name would hang over the globe's rim (placeNames). CAP_GAP of bare globe
+  // between the mark's rim and the letters (9 px on a big screen, as a capital's name keeps from its symbol at a landing: the letters' reach counted as plateBox counts it).
+  function markSpots(v, name, size, half, rim) {          // rim: from the verdict's rim, where the mark has one
+    ctx.textBaseline = 'middle';
+    const ink = ctx.measureText(name), over = 0.386 * size + Math.max(0, ink.actualBoundingBoxAscent - ctx.measureText('M').actualBoundingBoxAscent), under = 0.303 * size + Math.max(0, ink.actualBoundingBoxDescent - ctx.measureText('o').actualBoundingBoxDescent);
+    const r = markReach(v, starFar()) + (CAP_GAP + (rim ? RIM_W + RIM_EDGE : 0)) * view.mk;
+    const side = r + half - 4, c = r * Math.SQRT1_2, cx = c + half - 4;          // half has 4 px of room in it
+    return [[side, 0], [cx, -c - under], [cx, c + over], [0, -r - under], [0, r + over]];
   }
   // Each name at its place, or at the first free spot round it, tied back to its place with a short line. A name never
   // hangs over the globe's rim: a spot counts as free only when the whole name is inside it. While a results globe
@@ -9857,7 +9905,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if ('letterSpacing' in ctx) ctx.letterSpacing = a.water && !a.lost ? STYLE.sea.track : '0.05em';          // as it will be drawn: else the width is whatever was drawn last
       const half = ctx.measureText(name).width / 2 + 4;
       const free = (x, y) => rimIn({ x, y, half, up: 9 * q, down: 9 * q }) > 0.15 && !boxes.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < (b.tall || 15 * q));
-      let spots = a.city ? [[0, -14 * q], [0, 14 * q], [half + 8, 0], [-half - 8, 0]] : [[0, 0], [0, -16 * q], [0, 16 * q], [half + 10, 0], [-half - 10, 0], [0, -30 * q], [0, 30 * q]];
+      let spots = a.mark ? markSpots(a.mark, name, size, half, !!rounds && dotUnder(S.legs[a.i])) : a.city ? [[0, -14 * q], [0, 14 * q], [half + 8, 0], [-half - 8, 0]] : [[0, 0], [0, -16 * q], [0, 16 * q], [half + 10, 0], [-half - 10, 0], [0, -30 * q], [0, 30 * q]];
       const keep = !held ? undefined : a.fix !== undefined ? a.fix : a.spot;
       let at = null;
       if (a.line) {
@@ -9896,6 +9944,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
           const n = hit(pts, x, y) * 1e8 + (i >= 8 && far(x, y) ? 1e6 : 0) + hit(oth, x, y);          // riverPin's order: its own river and the round's flight, a second ring's spot off its river, the other rivers
           if (n < least) { least = n; at = [x, y]; a.spot = i; if (!n) break; }
         }
+      } else if (a.mark) {          // the first of the three at its right that is clear; else level all the same; over or under it only where that would hang over the rim
+        const inside = (i) => rimIn({ x: s[0] + spots[i][0], y: s[1] + spots[i][1], half, up: 9 * q, down: 9 * q }) > 0.15, L = rounds && S.legs[a.i], dots = L ? [project(L.from), dotUnder(L) ? null : dotAt(L)].filter(Boolean) : [];
+        // clear: whole inside the rim, and no dot of the round (6.5 px across its half, its edge counted, times the scale) more than 2 px into the letters' room
+        const clear = (i) => inside(i) && !dots.some((d) => Math.hypot(Math.max(Math.abs(d[0] - s[0] - spots[i][0]) - half + 2.5, 0), Math.max(Math.abs(d[1] - s[1] - spots[i][1]) - 0.386 * size - 1.5, 0)) < 6.5 * view.ui - 2);
+        const i = keep !== undefined ? (inside(keep) ? keep : undefined) : [0, 1, 2].find(clear) ?? (inside(0) ? 0 : undefined) ?? [3, 4].find(clear) ?? [3, 4].find(inside);
+        if (i !== undefined) { at = [s[0] + spots[i][0], s[1] + spots[i][1]]; a.spot = i; }
       } else for (const i of keep !== undefined ? [keep] : spots.keys()) {
         if (free(s[0] + spots[i][0], s[1] + spots[i][1])) { at = [s[0] + spots[i][0], s[1] + spots[i][1]]; a.spot = i; break; }
       }
@@ -9916,20 +9970,26 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // And the name the pointer is ON (pointed: a name answers for what it names) is away whatever it names. A city's dot is
     // a mark, not a name: it stays, as every mark under the plate does.
     const own = (a) => !!plate && (plate.on === a || (!a.city && !!a.c && (a.c.water ? !!plate.sea && a.c.name === plate.name : !plate.sea && a.c === plate.c)));
+    // the picked round's landing, its answer a point: its dot, under the answer's mark; or the mark's rim, where the dot lies under it
+    const P = rounds && S.legs[S.focus], rim = P && P.point && dotUnder(P) && todo.some((t) => t.a.i === S.focus) ? GOOD : null;
+    if (P && P.point && !rim) landDot(ctx, P, view.ui, dotAt(P));
     for (const { a, s, at, half, name, size, q } of todo) {
       const away = own(a) || covers(hoverBox, at[0], at[1], half, 9 * q);
       if (!away) { a.at = at; a.half = half; }
-      // A city's own dot: a trip's answer paper-white, Study's capital not delivered red. Where a round came down right on
-      // the city, the dot of that landing stands for both, so the verdict it wears is not hidden under the city's dot
-      // (the player, of a correct landing on Havana: "wondering why havana wasn't green"). The name stands by that dot
-      // with no line of its own to it.
-      const L = rounds && a.city && S.legs[a.i], came = L && project(L.land), onIt = !!came && Math.hypot(came[0] - s[0], came[1] - s[1]) < 14 * view.ui;
-      if (!away && (at[0] !== s[0] || at[1] !== s[1]) && !onIt && !a.line) {          // a river's name stands by its line: no tie
+      // A TRIP'S ANSWER THAT IS A POINT WEARS ITS MARK, as at the landing (answerMark): the capital's symbol, the city's mark, a mountain's, whole and over the dot
+      // where you came down; its name stands by it (markSpots) with no line. As on Study's end globe, where a delivered capital's symbol IS its stop, with no dot
+      // over it (drawDrops). (Until 2026-12-22 it was a paper-white dot, and nothing where the landing's dot stood within 14 px of it. The player, of "Tirana" over
+      // a red dot: "why does the day trip not have the capital symbol on the end globe next to the answer that is a capital?")
+      // Where a correct landing's dot lies under the mark its green stands round the mark as a rim (the player, of a correct landing on Havana when a city's dot hid
+      // it: "wondering why havana wasn't green"); an incorrect one's red dot stands beside the mark (dotAt).
+      // Study's capital not delivered: a red dot.
+      if (!away && (at[0] !== s[0] || at[1] !== s[1]) && !a.mark && !a.line) {          // a river's name stands by its line: no tie
         ctx.strokeStyle = INK; ctx.lineWidth = view.ui;
         ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(at[0] - Math.sign(at[0] - s[0]) * half * 0.6, at[1] - Math.sign(at[1] - s[1]) * 6 * view.ui); ctx.stroke();
         ctx.beginPath(); ctx.arc(s[0], s[1], 2 * view.ui, 0, 7); ctx.fillStyle = INK; ctx.fill();
       }
-      if (a.city && !onIt) { ctx.beginPath(); ctx.arc(s[0], s[1], 4 * view.ui, 0, 7); ctx.fillStyle = a.lost ? BAD : PAPER; ctx.fill(); ctx.strokeStyle = a.lost ? PAPER : INK; ctx.lineWidth = 1.5 * view.ui; ctx.stroke(); }
+      if (a.mark) markAt(a.mark, s, starFar(), rim);
+      else if (a.city) { ctx.beginPath(); ctx.arc(s[0], s[1], 4 * view.ui, 0, 7); ctx.fillStyle = a.lost ? BAD : PAPER; ctx.fill(); ctx.strokeStyle = a.lost ? PAPER : INK; ctx.lineWidth = 1.5 * view.ui; ctx.stroke(); }
       if (!away) text(name, at[0], at[1], Object.assign({ size, edge: 3 }, a.lost ? { fill: BAD, italic: a.water } : a.water ? STYLE.sea : a.helped ? STYLE.helped : {}));
     }
   }
@@ -9937,6 +9997,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function settleNames(to) {
     const was = [atlas.lon, atlas.lat, S.blend];
     [atlas.lon, atlas.lat] = to || atlas.to; S.blend = 0; placeCamera();
+    if (S.legs && S.legs[S.focus]) dotUnder(S.legs[S.focus], true);
     placeNames(nameBoxes(), false, false);
     for (const a of atlasNames) a.fix = a.spot;
     [atlas.lon, atlas.lat, S.blend] = was; placeCamera();
