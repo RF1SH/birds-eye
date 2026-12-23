@@ -2343,10 +2343,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const KINDS = ['c', 'k', 'f', 'y', 's', 'l', 'r', 'm', 'p', 'd', 'i'].filter((k) => !Object.values(REC_LETTER).includes(k) || PLACES.some((q) => REC_LETTER[q.category] === k)), KINDS_1 = ['c', 'k', 'f', 's'], REGIONS = ['World', 'Africa', 'Americas', 'Asia', 'Europe', 'Oceania'];
   // asked, games: Ranked's turns. games counts the Ranked games begun; asked holds, for a country, the game it was last asked in
   // told: how often a wrong landing has said why speed and energy use have an X (n, in the tutorial and the real games together), and the real games that have said it (day, ranked)
-  const save = { mem: {}, lately: [], flown: [], best: 0, sound: true, study: { kinds: KINDS.slice(), known: KINDS.slice(), where: ['World'] }, trips: {}, trivia: {}, endless: 0, skill: null, visited: false, asked: {}, games: 0, told: { n: 0 } };
+  // THE SAVE IS READ IN ONE WAY: at the load, and when another tab has written it (takeIn). readSave puts what is sound of a saved object (got) into `save`.
+  const blankSave = () => ({ mem: {}, lately: [], flown: [], best: 0, sound: true, study: { kinds: KINDS.slice(), known: KINDS.slice(), where: ['World'] }, trips: {}, trivia: {}, endless: 0, skill: null, visited: false, asked: {}, games: 0, told: { n: 0 } });
   const wholeWorld = (w) => !w.length || w.includes('World') || REGIONS.every((r) => r === 'World' || w.includes(r));      // no region, World itself, or all five
-  try {
-    const got = JSON.parse(localStorage.getItem(KEY)) || {};
+  const readSave = (got, save) => {
     if (got.mem && typeof got.mem === 'object') {
       // saves from before FSRS had only a box (the longest wait was 5 days); give each a stability to match
       const OLD = [0, 0.3, 1, 3, 8, 25];
@@ -2385,6 +2385,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const w = st && (Array.isArray(st.where) ? st.where : [st.where]).filter((x) => REGIONS.includes(x));
     if (w && w.length) save.study.where = wholeWorld(w) ? ['World'] : w;
     if (got.visited === true) save.visited = true;
+    if (got.rankedFlown === true) save.rankedFlown = true;          // a Ranked game was begun once (its line on the home card). Until 2026-12-23 it was written and never read: after a load the description came back
     if (got.told && typeof got.told === 'object') {
       for (const k of ['day', 'ranked', 'stars']) if (got.told[k] === true) save.told[k] = true;          // stars: Trivia's sentence on what a star means was shown (once a player)
       save.told.n = Number.isInteger(got.told.n) && got.told.n >= 0 ? got.told.n : (save.told.day ? 1 : 0) + (save.told.ranked ? 1 : 0);          // (a save of the day's first hours had no count)
@@ -2393,12 +2394,64 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const av = got.aviary;          // the birds to unlock (THE AVIARY): the birds earned, the bird in use, the countries ever mastered, the days played, the moments seen
     if (av && typeof av === 'object') save.aviary = { got: av.got && typeof av.got === 'object' && !Array.isArray(av.got) ? av.got : {}, use: typeof av.use === 'string' ? av.use : 'today', ever: Array.isArray(av.ever) ? av.ever.filter((x) => typeof x === 'string') : [],
       days: av.days && Number.isFinite(av.days.n) ? { n: av.days.n, last: String(av.days.last || '') } : null, shown: Array.isArray(av.shown) ? av.shown.filter((x) => typeof x === 'string') : [] };
-  } catch (e) { /* private window, or nothing saved yet */ }
+    return save;
+  };
+  const save = blankSave();
+  let stored = null;          // the store's text as this tab last read or wrote it (takeIn)
+  try { stored = localStorage.getItem(KEY); readSave(JSON.parse(stored) || {}, save); } catch (e) { /* private window, or nothing saved yet */ }
   // A first visit: the first card's choice (Start tutorial or Skip) has not been made in this browser, and nothing has
   // been played in it either (a player from before the tutorial existed is not a first-time visitor).
   let firstVisit = !save.visited && !Object.keys(save.mem).length && !Object.keys(save.trips).length && !save.endless && !save.best && !save.flight;
+  // TWO TABS, ONE SAVE (2026-12-23): a tab never writes over what it has not read. Until then every tab wrote its whole memory, as read at its load, over
+  // the store: a day finished in one tab was gone after a click on the sound mark in the other.
+  // Of one day kept twice (a Day Trip's or a Trivia day's) the one further along: more rounds or questions; at the same count the stored one if it is flown to
+  // its end. A last round closed only because a tab looked at it ("Not finished", "left") is no end: it may still be flown in the other tab.
+  const furtherDay = (mine, theirs) => {
+    const rows = (d) => d.qs || d.rounds, n = (d) => (d ? rows(d).length : -1), last = theirs && rows(theirs)[n(theirs) - 1];
+    const whole = n(theirs) >= 5 && (theirs.qs ? !!last.how && last.how !== 'left' : last.at !== 'Not finished');
+    return n(theirs) > n(mine) || (n(theirs) === n(mine) && whole) ? theirs : mine;
+  };
+  // Three saves become one, in `save` itself: base (as it stood when this tab last read or wrote the store; null: not known), mine (this tab's memory) and
+  // theirs (the store now), all three as readSave reads them. A record is a unit (a day, a card, a kept flight): changed by one side alone, that side's;
+  // by both, the rule given (both), else mine. Base not known: theirs, and mine only adds to it.
+  function mergeSave(save, base, mine, theirs) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const part = (to, b, m, t, both, keys) => {
+      for (const k of keys || new Set([b, m, t].flatMap((x) => Object.keys(x || {})))) {
+        const v = same(m[k], t[k]) ? m[k] : !b ? (t[k] === undefined ? m[k] : t[k]) : same(t[k], b[k]) ? m[k] : same(m[k], b[k]) ? t[k] : both ? both(m[k], t[k]) : m[k];
+        if (v === m[k]) continue;          // mine: the memory stays as it is
+        if (v === undefined) delete to[k]; else to[k] = v;
+      }
+    };
+    const map = (k, both) => part(save[k], base && base[k], mine[k], theirs[k], both);
+    map('mem', (m, t) => (!m || (t && t.last > m.last) ? t : m));
+    map('trips', furtherDay); map('trivia', furtherDay); map('asked'); map('told');
+    for (const k of ['best', 'endless']) save[k] = Math.max(save[k], theirs[k]);          // a best never falls (one of the old scale comes in as 0: toScale)
+    part(save, base, mine, theirs, null, ['lately', 'flown', 'sound', 'study', 'skill', 'visited', 'rankedFlown', 'games', 'flight', 'ranked']);
+    const T = theirs.aviary, M = mine.aviary, B = base && (base.aviary || { got: {} });
+    if (T && !M) save.aviary = T;
+    else if (T) {
+      part(save.aviary.got, B && B.got, M.got, T.got);
+      part(save.aviary, B, M, T, null, ['use', 'days']);
+      for (const k of ['ever', 'shown']) save.aviary[k] = [...new Set(save.aviary[k].concat(T[k]))];          // no country and no moment is ever taken back
+    }
+  }
+  let homeOld = false;          // another tab's save was taken in and the home screen has not been drawn since (freshSave)
+  function takeIn() {
+    let text = null, theirs = null, base = null;
+    try { text = localStorage.getItem(KEY); } catch (e) { return; }
+    if (!text || text === stored) return;
+    const read = (x) => toScale(readSave(JSON.parse(x), blankSave()));
+    try { theirs = read(text); } catch (e) { return; }          // no save that can be read: nothing to take in
+    try { base = read(stored); } catch (e) { /* not known */ }
+    mergeSave(save, base, read(JSON.stringify(save)), theirs);
+    stored = text; homeOld = true;
+  }
+  let drawOnly = false;          // another tab's save is being drawn (freshSave): a tab that only shows what another wrote never writes, or two tabs could answer each other without end
   const persist = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* carry on without saving */ }
+    if (drawOnly) return;
+    takeIn();
+    try { const text = JSON.stringify(save); localStorage.setItem(KEY, text); stored = text; } catch (e) { /* carry on without saving */ }
   };
   // A flag that can be a clue, in every game: the country has one, it is not disputed (Afghanistan: flagNote), and no
   // other country flies the same picture (flagTwin in data/corrections.json: Indonesia and Monaco, Romania and Chad.
@@ -4946,7 +4999,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // game: trip (today's trip, Ranked or the tutorial: runKind), study, free. Each button of the home card names its own.
   // trivia: a day's five questions, begun by tqStart alone, which sets the day up first.
   function takeOff(game) {
-    if (game === 'trip' && runKind === 'day' && tripDone()) return;          // one trip a day (one begun is carried on)
+    freshSave();
+    if (game === 'trip' && runKind === 'day') {          // one trip a day (one begun is carried on). Another tab can have left today's with its fifth clue showing: it is settled before it is asked whether the day is flown
+      if (S.mode === 'title' && tripOld()) delete save.trips[today()];
+      tripSettle();
+      if (tripDone()) { if (S.mode === 'title') { showTripNote(true); measure(); } return; }
+    }
     if (avReady && !(game === 'trip' && runKind === 'tutor')) { const A = save.aviary, d = today(); if (A.days.last !== d) { A.days.n++; A.days.last = d; persist(); } }          // THE AVIARY: a day played (any game; the tutorial is no game)
     if (game !== 'trivia') tqOff();          // a trivia day's bar never stays under another game's flight
     S.game = game;
@@ -6746,7 +6804,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // What a round is worth changed on 2026-11-15 (the climb in a Day Trip, the multipliers in Ranked). A Ranked best, a
   // Ranked flight kept and a trip of today's from before it are on another scale: they are not carried over. The days
   // before stay: a day flown counts for the streak whatever it scored.
-  if (save.scale !== 2) { save.endless = 0; delete save.ranked; delete save.trips[today()]; save.scale = 2; }
+  function toScale(s) { if (s.scale !== 2) { s.endless = 0; delete s.ranked; delete s.trips[today()]; s.scale = 2; } return s; }          // (another tab's save too: takeIn)
+  toScale(save);
   const TICK = { spot: '✓', right: '✓', miss: '✗' };          // two marks: you got it or you did not
   const NOT_EARNED = '<b class="tick miss">' + TICK.miss + '</b>';          // where speed or energy use points would stand after a wrong landing
   // Why the two X's, in one sentence under them (the player's sentence, 2026-11-13: "speed and energy points only
@@ -7181,6 +7240,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         T.score = was.score;
         if (was.at) T.at = was.at;
       }
+      T.kept = was;          // the day's record in the save that is this flight's own (tripSave)
     }
     $('trip-pips').hidden = !!T.endless || !!T.tutor;
     Object.assign(bird, { lon: T.at[0], lat: T.at[1], a: 0, va: 0, vx: 0, vy: 0, down: true, at: locationAt(T.at[0], T.at[1]).key });
@@ -7190,7 +7250,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     T.intro = { from, t: 0 };
     atlasNames = [];
     $('count').textContent = num(T.score);
-    if (!T.endless && !T.tutor && !save.trips[today()]) { save.trips[today()] = { score: 0, rounds: [] }; persist(); }      // started: today's trip is used
+    if (!T.endless && !T.tutor && !save.trips[today()]) { T.kept = save.trips[today()] = { score: 0, rounds: [] }; persist(); }      // started: today's trip is used
     if (T.tutor) lesson('space'); else { tripCount(T.results.length); T.count += INTRO_HOLD; }          // the count waits for the rest on the whole globe: the 3 stands a second longer
   }
   // What the round is worth, on the postcard before the landing: a stamp in its corner with the points on it (the
@@ -7737,8 +7797,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function tripSave() {
     const T = S.trip;
     if (T.endless || T.tutor) return;          // only a Day Trip is kept as it goes
-    save.trips[T.day] = { score: T.score, rounds: T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land, id: r.id })),
-      at: [Math.round(bird.lon * 1000) / 1000, Math.round(bird.lat * 1000) / 1000], open: inRound() ? T.i : undefined };
+    const now = { score: T.score, rounds: T.results.map((r) => ({ kind: r.kind, name: r.name, country: r.country, a2: r.a2, pop: r.pop, right: r.right, tier: r.tier, d: r.d, closeness: r.closeness, speed: r.speed, secs: r.secs, energy: r.energy, pts: r.pts, at: r.at, path: r.path, from: r.from, goal: r.goal, land: r.land, id: r.id })),
+      at: [Math.round(bird.lon * 1000) / 1000, Math.round(bird.lat * 1000) / 1000], open: inRound() ? T.i : undefined }, had = save.trips[T.day];
+    // the same day flown in another tab too: the one further along stays (furtherDay)
+    if (had === T.kept || furtherDay(now, had) === now) T.kept = save.trips[T.day] = now;
     for (const d in save.trips) if (d !== T.day) for (const r of save.trips[d].rounds) { delete r.path; delete r.from; delete r.goal; delete r.land; }      // only today's card can be opened again
     persist();
   }
@@ -7838,13 +7900,18 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The streak beside the button, Ranked's best beside its own.
   // Day Trip's part in one of its two forms: the card's lead (today's trip not flown yet) or a line of the list (flown)
   function dayForm(done) { $('go-trip').hidden = done; $('home-day').classList.toggle('flown', done); $('home-hook').hidden = done; $('see-trip').hidden = !done; }
-  function showTripNote() {
-    // Today's trip from before the day's five changed (they do when the lists are built anew): flown to its end, it
-    // stays as it was flown; left part-way, or with a round that can no longer be read, it is free to fly again.
+  // Today's trip from before the day's five changed (they do when the lists are built anew): flown to its end, it
+  // stays as it was flown; left part-way, or with a round that can no longer be read, it is free to fly again.
+  function tripOld() {
     const was = save.trips[today()], now = makeTrip(today());
-    if (was && (was.rounds.some((r) => !savedAsk(r)) || (was.rounds.length < 5 && was.rounds.some((r, i) => now.rounds[i].name !== r.name || now.rounds[i].kind !== r.kind)))) { delete save.trips[today()]; persist(); }
-    tripSettle();
-    const begun = save.trips[today()], done = tripDone(), streak = tripStreak();
+    return !!was && (was.rounds.some((r) => !savedAsk(r)) || (was.rounds.length < 5 && was.rounds.some((r, i) => now.rounds[i].name !== r.name || now.rounds[i].kind !== r.kind)));
+  }
+  // look (true): the card is only drawn from the save, and nothing in the save is settled: a round whose clue shows may be flown in another tab at this moment
+  function showTripNote(look) {
+    const old = tripOld();
+    if (old && !look) { delete save.trips[today()]; persist(); }
+    if (!look) tripSettle();
+    const begun = !old && save.trips[today()], done = tripDone(), streak = tripStreak();
     $('go-trip').textContent = begun && !done ? 'Carry on' : 'Take off';
     // (a description of one sentence has no period: the player, 2026-11-20: "none of the descriptions need
     // punctuation.. unless more than 1 sentence"; it is away while today's trip is flown, as Ranked's is once played)
@@ -7855,7 +7922,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // flight has ended (the player, 2026-11-13, of the flight's points drawn there: "Not sure the utility of showing
     // the current points. maybe just leave it blank. and then when you finish and return, it continues showing the
     // best"; "It should still say carry on. It just shouldn't say your current score, like to the right of it").
-    rankedSettle();
+    if (!look) rankedSettle();
     $('go-endless').textContent = save.ranked ? 'Carry on' : 'Take off';
     // Ranked's description is for a newcomer: it stands under "Ranked" until a Ranked game has been started or finished,
     // then the line is the name, the best and the button (the player, 2026-11-20: "try it without the description after
@@ -7863,10 +7930,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     $('ranked-hook').hidden = !!(save.rankedFlown || save.endless || save.ranked);
     $('endless-best').hidden = !save.endless || !!save.ranked;
     $('endless-best').textContent = 'Best: ' + save.endless.toLocaleString('en');
-    if (tqReady) tqHomeNote();
+    if (tqReady) tqHomeNote(look);
   }
   // a new day: today's button again. Day Trip's part is then the lead once more, a taller card: the page measures itself again (steadyCard)
-  setInterval(() => { if (S.mode !== 'title') return; const was = $('home-day').classList.contains('flown'); showTripNote(); if (was !== $('home-day').classList.contains('flown')) measure(); }, 60000);
+  setInterval(() => { if (S.mode !== 'title') return; const was = $('home-day').classList.contains('flown'); showTripNote(true); if (was !== $('home-day').classList.contains('flown')) measure(); }, 60000);
   function tripEnd() {
     const T = S.trip;
     if (!T || S.mode !== 'fly') return;
@@ -10842,6 +10909,21 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const T = S.trip;
     if (S.mode === 'fly' && S.game === 'trip' && T && T.endless) { rankedKeep(); if (!save.ranked && T.score > save.endless) { save.endless = T.score; persist(); } }
   });
+  // Another tab has written the save: it is taken in at once, and the home card is drawn from it, so a day finished there shows as played here. In a flight
+  // nothing on the screen changes but the sound mark, which says what is heard.
+  function freshSave() {
+    takeIn();
+    if (!homeOld) return;
+    showSound();
+    if (S.mode !== 'title') return;
+    homeOld = false; drawOnly = true;          // (a bird earned by what came in is noted in the memory and stored at the next write)
+    try {
+      if (firstVisit && save.visited) { firstVisit = false; showFirst(); }
+      showStudy(); if (studyOpen) showWhere();
+      showTripNote(true); showKnown(); measure();
+    } finally { drawOnly = false; }
+  }
+  window.addEventListener('storage', (e) => { if (e.key === KEY) freshSave(); });
   $('home').addEventListener('click', goHome);
   $('home2').addEventListener('click', goHome);
 
@@ -11062,11 +11144,12 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // question with no `how` yet stands open. With the day, where the bird stands (at): the finished day opens again with the bird where it stood (tqResults).
   // Written as each thing happens, so nothing more is owed when the window goes.
   function tqKeep(how) {
-    const T = save.trivia[TQ.day] || (save.trivia[TQ.day] = { score: 0, qs: [] });
+    const T = TQ.rec || (TQ.rec = { score: 0, qs: [] });          // this flight's own record of the day (tqStart)
     T.qs[TQ.i] = { kind: TQ.qs[TQ.i].kind, found: TQ.found.slice(0, TQ_NEED), wrong: TQ.wrongs.slice(), pts: tqQPts(TQ.i, TQ.found) };
     if (how) T.qs[TQ.i].how = how;
     T.score = T.qs.reduce((a, r) => a + r.pts, 0);
     T.at = tqAt();
+    save.trivia[TQ.day] = furtherDay(T, save.trivia[TQ.day]);          // the same day flown in another tab too: the one further along stays, never a mix
     persist();
   }
   const tqAt = () => [+bird.lon.toFixed(4), +bird.lat.toFixed(4)];
@@ -11075,21 +11158,22 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // to its end it stays as it was flown; left part-way, or with a question that can no longer be read, it is free to fly again (Day Trip's rule:
   // showTripNote). A question left open (Home, or the window closed) is closed with what was found: the clock cannot be stopped by leaving, any more than
   // Day Trip's stopwatch (tripSettle), and the day carries on at the next question.
-  function tqSaved(day) {
+  function tqSaved(day, look) {          // look: nothing in the save is changed (showTripNote)
     const T = save.trivia[day], now = tqDayQs(day);
     if (!T) return null;
-    if (T.qs.some((r) => !tqByKind(r.kind)) || (!tqFlown(day) && T.qs.some((r, i) => !now[i] || now[i].kind !== r.kind))) { delete save.trivia[day]; persist(); return null; }
+    if (T.qs.some((r) => !tqByKind(r.kind)) || (!tqFlown(day) && T.qs.some((r, i) => !now[i] || now[i].kind !== r.kind))) { if (!look) { delete save.trivia[day]; persist(); } return null; }
     const last = T.qs[T.qs.length - 1];
-    if (last && !last.how) { last.how = 'left'; persist(); }
-    return T;
+    if (last && !last.how && !look) { last.how = 'left'; persist(); }
+    return save.trivia[day] || null;
   }
   // Today's five, or the rest of them. The flight starts as a Study flight does: on the ground where the home globe is looking, the view coming down on
   // the bird (a question's first trip is about 4 sec of its 30: where the bird starts needs no rule; counted 2026-11-24).
   function tqStart() {
     if (S.mode !== 'title') return;
+    freshSave();
     const day = today(), T = tqSaved(day), at = T ? T.qs.length : 0, qs = tqDayQs(day);
-    if (at >= 5 || qs.length < 5) return;          // the day is flown
-    Object.assign(TQ, { on: true, day, qs, i: at, hist: T ? T.qs.map((r) => r.found.slice()) : [], rows: T ? T.qs.map((r, i) => ({ q: qs[i], found: r.found.slice(), wrongs: r.wrong.slice(), how: r.how, pts: r.pts })) : [],
+    if (at >= 5 || qs.length < 5) { tqHomeNote(true); return; }          // the day is flown
+    Object.assign(TQ, { on: true, day, qs, i: at, rec: T, hist: T ? T.qs.map((r) => r.found.slice()) : [], rows: T ? T.qs.map((r, i) => ({ q: qs[i], found: r.found.slice(), wrongs: r.wrong.slice(), how: r.how, pts: r.pts })) : [],
       found: [], wrongs: [], calls: [], note: '', closed: false, landFx: [] });
     takeOff('trivia');
     S.energy = Infinity;          // flying takes no energy (as Explore's)
@@ -11518,7 +11602,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function tqDay5() {          // after the last question: the day's card
     if (TQ.dayOn) return;
     const T = save.trivia[TQ.day], at = tqAt();
-    if (T && !(Array.isArray(T.at) && T.at[0] === at[0] && T.at[1] === at[1])) { T.at = at; persist(); }
+    if (T && T === TQ.rec && !(Array.isArray(T.at) && T.at[0] === at[0] && T.at[1] === at[1])) { T.at = at; persist(); }
     let was = null;
     if (looking()) { placeCamera(); was = { cx: cam.cx, cy: cam.cy, rho: cam.rho }; }
     TQ.closed = true; TQ.note = ''; tqClockShow(false); tqAnsOff(); tqFoot();
@@ -11544,7 +11628,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const day = today(), T = tqSaved(day);
     if (!T || !tqFlown(day)) return;
     const qs = T.qs.map((r) => tqByKind(r.kind));
-    Object.assign(TQ, { on: true, day, qs, i: qs.length - 1, hist: T.qs.map((r) => r.found.slice()), rows: T.qs.map((r, i) => ({ q: qs[i], found: r.found.slice(), wrongs: r.wrong.slice(), how: r.how, pts: r.pts })),
+    Object.assign(TQ, { on: true, day, qs, i: qs.length - 1, rec: T, hist: T.qs.map((r) => r.found.slice()), rows: T.qs.map((r, i) => ({ q: qs[i], found: r.found.slice(), wrongs: r.wrong.slice(), how: r.how, pts: r.pts })),
       found: [], wrongs: [], calls: [], note: '', closed: true, timeUp: false, why: false, landFx: [], end: 0 });
     takeOff('trivia');
     S.energy = Infinity; S.intro = null; S.blend = 1;          // no flight begins: the view does not come down on the bird
@@ -11560,8 +11644,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // Trivia's line on the home card, as Day Trip's part (showTripNote, which calls this at every look: at Home, and each minute for a new day): before today's
   // five "Take off"; a day begun and left, "Carry on" (a question left open is closed first: tqSaved); the five flown, "Results" (the day's card: tqResults).
   // Trivia's own streak stands beside the button whenever there is one, as Day Trip's does.
-  function tqHomeNote() {
-    const day = today(), T = tqSaved(day), done = tqFlown(day), run = tqStreak();
+  function tqHomeNote(look) {
+    const day = today(), T = tqSaved(day, look), done = tqFlown(day), run = tqStreak();
     $('go-trivia').hidden = done;
     $('go-trivia').textContent = T && !done ? 'Carry on' : 'Take off';
     $('see-trivia').hidden = !done;
