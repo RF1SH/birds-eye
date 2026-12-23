@@ -1725,8 +1725,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // Antarctica's does in the data: closed straight from -180° to 180° it ran back round the globe (densify
       // steps in longitude), the two turns cancelled, and all that lit south of 60°S was a thin ring and the
       // named patches inside it. (Found 2026-11-13, once a water lit under the mouse.)
-      const cap = Int32Array.from({ length: 366 }, (_, k) => (k >= 362 ? [-18000, -9000, 18000, -9000][k - 362] : k % 2 ? -6000 : 18000 - (k >> 1) * 200));
-      const patches = D.seas.map((x) => x.rings).concat([[cap]]);
+      const patches = D.seas.map((x) => x.rings).concat([[SOUTH_CAP]]);
       const owner = D.seas.map((x) => x.w).concat([SOUTH]);
       // last, what is inside each small island country's line (its longitudes made to run on over 180°, as Fiji's must)
       const zones = ZONED.map((c) => c.zone.rings.map((r) => { const o = []; let was = r[0]; for (let i = 0; i < r.length; i += 2) { was += wrapLon(r[i] - was); o.push(was * 100, r[i + 1] * 100); } return o; }));
@@ -2157,6 +2156,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The Southern Ocean is all the water south of 60°S (the boundary the IHO proposed in 2000 and the
   // US adopted in 2021). The source data names only patches of it, so it is drawn by this rule.
   const SOUTH = WATERS.findIndex((w) => w.name === 'Southern Ocean');
+  // Its outline (how the ring runs, and why: at the globe's patches): for the globe, and for the pale layer round a landing in Explore.
+  const SOUTH_CAP = Int32Array.from({ length: 366 }, (_, k) => (k >= 362 ? [-18000, -9000, 18000, -9000][k - 362] : k % 2 ? -6000 : 18000 - (k >> 1) * 200));
   // a piece's share of the water no piece names (of: tools/build_fill_seas.py) counts only where regionAt reads it: its outline runs over land and dots
   const bare = (lon, lat) => !LAND.some((q) => within(q, lon, lat)) && !TINY.some((c) => kmBetween(lon, lat, c.lx, c.ly) < DOT_KM);
   function waterAt(lon, lat) {
@@ -5340,14 +5341,41 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // it (PLAN 151: Antarctica's ring runs down the 180th meridian to the pole, and Explore's border drew that edge as a straight line into the continent; the
   // lead's decision, the map's own rule for borders). A ring with no such edge is traced as it always was; the fill (the wash's hole) is never open.
   const ringCut = (r) => { for (let i = 0, m = r.length; i < m; i += 2) { const j = (i + 2) % m; if (cutEdge(r[i] / 100, r[i + 1] / 100, r[j] / 100, r[j + 1] / 100)) return true; } return false; };          // a ring (hundredths of a degree) with such an edge
-  function tracePath(path, rings, open) {          // path.box: the box round what was traced, as drawn (null: nothing in sight)
+  // A shape that runs past the horizon, filled: a point behind it is moved to the globe's rim and out past it, as the globe's own drawing does (place and uPush, in COMMON), so the outline still
+  // closes outside what is seen. Until 2026-12-23 the outline was broken there and each part closed by a straight line: the Indian Ocean and the Pacific stayed up to 61 percent pale
+  // around a bird that had landed in them. A ring with no point in sight is left out, but for the place you stand in (own), whose outline may lie all round
+  // the view. No sea and no land of the map holds the point opposite to one of its own, the one case this rule would turn inside out. path.hid: a point of it was behind the horizon.
+  const traced = [];          // one ring's points on the screen, x and y in turn; used again for every ring
+  function tracePath(path, rings, open, own) {          // path.box: the box round what was traced, as drawn (null: nothing in sight)
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    path.hid = false;
+    if (!open) {
+      for (const r of rings) {
+        let n = 0, seen = false;
+        for (let i = 0, m = r.length; i < m; i += 2) {
+          const u = unit(r[i] / 100, r[i + 1] / 100), q = project(u);
+          if (q) {
+            seen = true; traced[n++] = q[0]; traced[n++] = q[1];
+            if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
+          } else {
+            const x = dot(u, cam.e), y = dot(u, cam.u), far = 3 * cam.rho / (Math.hypot(x, y) || 1e-9);
+            path.hid = true; traced[n++] = cam.cx + x * far; traced[n++] = cam.cy - y * far;
+          }
+        }
+        if (!seen && !own) continue;
+        path.moveTo(traced[0], traced[1]);
+        for (let i = 2; i < n; i += 2) path.lineTo(traced[i], traced[i + 1]);
+        path.closePath();
+      }
+      path.box = x1 >= x0 ? [x0, y0, x1, y1] : null;
+      return path;
+    }
     for (const r of rings) {
-      const m = r.length, cutAt = (i, j) => open && cutEdge(r[i] / 100, r[i + 1] / 100, r[j] / 100, r[j + 1] / 100), shut = !cutAt(m - 2, 0);
+      const m = r.length, cutAt = (i, j) => cutEdge(r[i] / 100, r[i + 1] / 100, r[j] / 100, r[j + 1] / 100), shut = !cutAt(m - 2, 0);
       let pen = false, cuts = false;
       for (let i = 0; i < m; i += 2) {
         const q = project(unit(r[i] / 100, r[i + 1] / 100));
-        if (!q) { pen = false; continue; }
+        if (!q) { pen = false; cuts = path.hid = true; continue; }          // a border that runs past the horizon ends there: no straight line back to its start
         if (i && cutAt(i - 2, i)) { pen = false; cuts = true; }
         if (pen) path.lineTo(q[0], q[1]); else { path.moveTo(q[0], q[1]); pen = true; }
         if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
@@ -5358,6 +5386,16 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     path.box = x1 >= x0 ? [x0, y0, x1, y1] : null;
     return path;
   }
+  // An edge of a sea in open water can be 146 degrees long (60 S, between the Indian and the Southern Ocean): it means the map's own line of degrees, and drawn straight on the screen it lay
+  // up to 2,246 km off (a fifth of the Gulf of Alaska stayed pale for its own long edge). Such edges are cut into steps of 2 degrees, once for each piece of sea.
+  const stepped = (s) => s.stepped || (s.stepped = s.rings.map((r) => {
+    const o = [];
+    for (let i = 0, m = r.length; i < m; i += 2) {
+      const j = (i + 2) % m, dx = r[j] - r[i], dy = r[j + 1] - r[i + 1], n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 200));
+      for (let k = 0; k < n; k++) o.push(r[i] + dx * k / n, r[i + 1] + dy * k / n);
+    }
+    return o;
+  }));
   // a water is labelled by its own name (the Gulf of Thailand, not the South China Sea it belongs to)
   const SEA_LABELS = new Map(), seaNamed = (name) => SEA_LABELS.get(name) || SEA_LABELS.set(name, { name, water: true }).get(name);
   // ---------- nature's names on Explore's map ----------
@@ -6348,7 +6386,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const key = [cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h, view.dpr].join();
     if (L.washKey === key) return;
     L.washKey = key;
-    let hole = null, land = null, border = null;
+    let hole = null, share = null, land = null, border = null, past60 = null;
     if (L.own) {
       // The land you came down in, traced once: all of it is cut out of the wash, and its border is every piece of it but
       // the smallest islets. A piece under 4 line widths across has no inside to show, and its border was a blot of ink
@@ -6357,14 +6395,19 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       hole = new Path2D(); border = new Path2D();
       const least = 4 * 3.5 * L.k;
       for (const r of L.own.fine) {
-        const one = tracePath(new Path2D(), [r]), b = one.box;
+        const one = tracePath(new Path2D(), [r], false, true), b = one.box;
         hole.addPath(one);
-        if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= least) border.addPath(ringCut(r) ? tracePath(new Path2D(), [r], true) : one);          // a ring cut at the 180th meridian or the pole: its border open there (PLAN 151)
+        if (b && Math.max(b[2] - b[0], b[3] - b[1]) >= least) border.addPath(one.hid || ringCut(r) ? tracePath(new Path2D(), [r], true) : one);          // a ring cut at the 180th meridian or the pole: its border open there (PLAN 151); so is one that runs past the horizon
       }
     }
     else if (L.lands) {
-      hole = new Path2D();
-      for (const x of L.seaPieces) tracePath(hole, x.rings);
+      // A water's own pieces are one shape. Its shares of the water no piece names (of: tools/build_fill_seas.py) are ANOTHER, filled by itself: they are squares that lie over its own pieces
+      // too, traced the other way round, and in one path the two canceled each other: pale squares in 45 of the 46 waters (the player, 2026-12-23, of the Mediterranean: "WHY DOES THE MEDITERRANEAN LOOK LIKE THIS").
+      hole = new Path2D(); share = new Path2D();
+      const south = A.water.index === SOUTH;          // the Southern Ocean is all the water south of 60°S, its named pieces only patches of it; the oceans north of it end at that line, their pieces half a degree past it
+      if (south) tracePath(hole, [SOUTH_CAP], false, true);
+      else for (const x of L.seaPieces) tracePath(x.of === undefined ? hole : share, stepped(x), false, true);
+      if (!south) past60 = tracePath(new Path2D(), [SOUTH_CAP]);
       land = new Path2D();
       for (const q of L.lands) tracePath(land, q.fine);
       for (const q of TINY) if (q.fine && project(q.u)) tracePath(land, q.fine);          // the small islands too
@@ -6379,10 +6422,11 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     g.fillStyle = PAPER;
     if (!A.high) {          // seen from high up (a click on open water) no water goes pale, only the lands: the waters' own edges are straight lines there
       g.beginPath(); g.arc(cam.cx, cam.cy, cam.rho, 0, 7); g.fill();          // the globe, not the dark round it: a view from high up shows the globe's rim
-      g.globalCompositeOperation = 'destination-out'; g.fill(hole);
-      g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(hole);          // a hair wider, closing the seams between pieces
+      g.globalCompositeOperation = 'destination-out'; g.fill(hole); if (share) g.fill(share, 'evenodd');
+      g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(hole); if (share) g.stroke(share);          // a hair wider, closing the seams between pieces
     }
     g.globalCompositeOperation = 'source-over';
+    if (past60 && past60.box && !A.high) g.fill(past60);
     if (land) g.fill(land);
     L.wash = layer;
   }
