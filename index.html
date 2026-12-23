@@ -1648,7 +1648,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   }
   function geometry(groups) {
     // groups: arrays of rings; returns vertex data and, per group, its index array
-    const verts = [], index = [], ranges = [], segs = [], segRanges = [], caps = [];
+    const verts = [], index = [], ranges = [], segs = [], segRanges = [], caps = [], rounds = [];
     for (const rings of groups) {
       const first = index.length, sfirst = segs.length / 6, ringCaps = [];
       for (const r of rings) {
@@ -1677,9 +1677,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       const mid = Math.hypot(cx, cy, cz) > 1e-9 ? norm([cx, cy, cz]) : ringCaps.length ? ringCaps[0][0] : [1, 0, 0];
       let rad = 0;
       for (const [m, r] of ringCaps) rad = Math.max(rad, Math.acos(clamp(dot(m, mid), -1, 1)) + r);
-      caps.push([mid, rad]);
+      caps.push([mid, rad]); rounds.push(ringCaps);          // rounds: a circle round each piece of the group
     }
-    return { verts: new Float32Array(verts), index: new Uint32Array(index), ranges, segs: new Float32Array(segs), segRanges, caps };
+    return { verts: new Float32Array(verts), index: new Uint32Array(index), ranges, segs: new Float32Array(segs), segRanges, caps, rounds };
   }
 
   let progFill, progLine, progDisk, diskVAO, LOD = [], gratVAO, gratCount = 0, lastLineBuffer = null, makeLineVAO = null;
@@ -1745,7 +1745,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.index, gl.STATIC_DRAW);
       const np = PLAY.length, nc = CONTEXT.length;
       const segVAO = lineVAO(g.segs);
-      LOD.push({ vao, all, segVAO, segBuf: lastLineBuffer, ranges: g.ranges, segRanges: g.segRanges, caps: g.caps, np, nc, lakes: g.ranges[np + nc],
+      LOD.push({ vao, all, segVAO, segBuf: lastLineBuffer, ranges: g.ranges, segRanges: g.segRanges, caps: g.caps, rounds: g.rounds, np, nc, lakes: g.ranges[np + nc],
         waters: WATERS.map((w, i) => owner.flatMap((o, k) => (o === i ? [g.ranges[np + nc + 1 + k]] : []))),
         waterSegs: WATERS.map((w, i) => owner.flatMap((o, k) => (o === i ? [g.segRanges[np + nc + 1 + k]] : []))),
         patch: (k) => { const ks = [k].concat(FILL_OF[k] || []); return [ks.map((i) => g.ranges[np + nc + 1 + i]), ks.map((i) => g.segRanges[np + nc + 1 + i])]; },          // one patch alone, with its share of the water no piece names: a water the game does not ask for (the Celebes Sea)
@@ -6373,9 +6373,15 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     L.pxRad = cam.pxRad;          // the scale the names are laid out at
     L.own = A.land && A.land.fine ? A.land : null;          // the land you came down in: a country, or a land that is never asked (Greenland)
     L.seaPieces = L.own || !A.water ? null : D.seas.filter((x) => x.w === WATERS.indexOf(A.water));
-    L.lands = L.seaPieces && L.seaPieces.length ? [...seen.keys()].filter((q) => !q.water) : null;
+    L.lands = !!(L.seaPieces && L.seaPieces.length);          // a water: every land in sight goes pale (landInSight)
     L.pale = !!(L.own || L.lands);
     return L;
+  }
+  // Every piece of land in sight, for the pale over a landed water: by the circles the globe's own drawing keeps round each land and each of its pieces (geometry). Until 2026-12-23 it was the
+  // lands the landing's grid of 16 px had found: one that shows 6 px at the screen's edge kept its full color (Iraq's west end, the bird in the Mediterranean).
+  function landInSight() {
+    const far = screenReach() + 0.02, G = LOD[0], near = ([m, rad]) => Math.acos(clamp(dot(m, cam.n), -1, 1)) < far + rad;
+    return PLAY.concat(CONTEXT).flatMap((c, i) => (near(G.caps[i]) ? c.fine.filter((r, k) => near(G.rounds[i][k])) : []));
   }
   // What stands out: the country you came down in (everything else washed pale, its border thick), or the water (the
   // land and the other waters washed pale). The wash is a layer of its own, the place cut out of it as one shape, so the
@@ -6386,7 +6392,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const key = [cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h, view.dpr].join();
     if (L.washKey === key) return;
     L.washKey = key;
-    let hole = null, share = null, land = null, border = null, past60 = null;
+    let hole = null, share = null, land = null, dots = null, border = null, past60 = null;
     if (L.own) {
       // The land you came down in, traced once: all of it is cut out of the wash, and its border is every piece of it but
       // the smallest islets. A piece under 4 line widths across has no inside to show, and its border was a blot of ink
@@ -6409,8 +6415,10 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       else for (const x of L.seaPieces) tracePath(x.of === undefined ? hole : share, stepped(x), false, true);
       if (!south) past60 = tracePath(new Path2D(), [SOUTH_CAP]);
       land = new Path2D();
-      for (const q of L.lands) tracePath(land, q.fine);
-      for (const q of TINY) if (q.fine && project(q.u)) tracePath(land, q.fine);          // the small islands too
+      tracePath(land, landInSight());          // the small islands too
+      // and a tiny country's dot, whole: over the lit water the part of it that is no land kept its full color (Malta, seen 2026-12-23). A shape of its own: in one path with the land's outlines, which run the other way round, the two would cancel each other.
+      dots = new Path2D();
+      if (dotsShow() > 0) for (const q of TINY) { const s = project(q.u); if (s) { dots.moveTo(s[0] + 6.75 * view.mk, s[1]); dots.arc(s[0], s[1], 6.75 * view.mk, 0, 7); } }          // 6.75: drawDots' circle with its rim
     }
     L.border = border;
     if (!hole) { L.wash = null; return; }
@@ -6427,7 +6435,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     }
     g.globalCompositeOperation = 'source-over';
     if (past60 && past60.box && !A.high) g.fill(past60);
-    if (land) g.fill(land);
+    if (land) { g.fill(land); g.fill(dots); }
     L.wash = layer;
   }
   // The whole of where you landed in view (the player, PLAN 33: "When you land in a place in free flight that's bigger than
