@@ -3701,7 +3701,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   function lineFromBird() {
     if (S.mode !== 'fly' || !bird.down) return null;
     const v = S.trip && S.trip.reveal, t = S.tickets[0];
-    if (S.trip) return v && !v.area && !v.line ? [v.from, v.to] : null;          // a country or a river asked: no line to one spot of it
+    if (S.trip) return v && !v.area && !v.line && lineStands(v) > 0 ? [v.from, v.to] : null;          // a country or a river asked: no line to one spot of it
     return t && isPoint(t.it) && (t.shown || t.warm) ? [unit(bird.lon, bird.lat), pointOf(t.it)] : null;
   }
   // Where a name under the bird sits: its top UNDER_GAP below the bird's place on the ground. A name never sits on the
@@ -3745,7 +3745,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const marks = capMarks(capsNow(), r).concat(own ? [own] : []), D = dotMarks(c);          // and the tiny countries' dots (PLAN 48: dotMarks, onDot; the camera is at the rest here)
     const x0 = r[0] + clamp(clamp(r[0], 4 + box.half, view.w - box.half - 4) - r[0], -box.half, box.half);
     // a river asked, lit (E3): a side is free only clear of the lit river (litPoints, in the view the camera is in); none clear: as before (besideBird)
-    const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' && T.rounds[T.i] && T.rounds[T.i].line ? litPoints(T.reveal, T.rounds[T.i]) : S.game === 'study' && S.mode === 'fly' && S.studyLit ? litPoints(S.studyLit, S.studyLit.R) : [], h = LIT_HALF * view.mk;
+    const T = S.trip, lit = T && T.reveal && T.reveal.line && S.mode === 'fly' ? litPoints(T.reveal, T.reveal.R) : S.game === 'study' && S.mode === 'fly' && S.studyLit ? litPoints(S.studyLit, S.studyLit.R) : [], h = LIT_HALF * view.mk;
     const offLit = (xx, yy) => !lit.some((p) => Math.abs(p[0] - xx) < box.half + h && p[1] > yy - box.up - h && p[1] < yy + box.down + h);
     // and, a river asked, never wholly on another country: some of it on the country you came down in, or on water alone (the player's rule for a label; the
     // far side alone put Pakistan's flag and name wholly on India from Lahore, Vietnam's on China from Hanoi). A country asked keeps its own rule (asked, above).
@@ -3832,7 +3832,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
         // Day Trip, Ranked and "shown the way"). The shown country's flag and name find their spot after this name, in
         // every view (liveSpot), so there is no room of theirs to keep off here (own is null).
         const tv = S.trip && S.trip.reveal, way = S.game === 'study' ? S.tickets.find((t) => t.shown && ((t.it.kind === 'c' && !t.it.c.water && !t.it.c.tiny && t.it.c !== c) || (t.it.rec && t.foot))) : null;
-        const asked = tv && tv.area && !tv.right ? S.trip.rounds[S.trip.i].c : way && way.it.kind === 'c' ? way.it.c : null, q = asked ? project(way ? asked.u : tv.to) : tv && tv.line && !tv.right ? project(tv.to) : way ? project(way.foot) : null;          // a river shown the way: away from its point shown, as a river asked          // a river asked (E3): away from its nearest point, where its name stands (a line has no land to keep off)
+        const asked = tv && tv.area && !tv.right ? tv.R.c : way && way.it.kind === 'c' ? way.it.c : null, q = asked ? project(way ? asked.u : tv.to) : tv && tv.line && !tv.right ? project(tv.to) : way ? project(way.foot) : null;          // a river shown the way: away from its point shown, as a river asked          // a river asked (E3): away from its nearest point, where its name stands (a line has no land to keep off)
         let set = false;
         if (q) {
           // Three of the bird's four sides, the most away first (never the one that faces the country most); on a side the
@@ -3887,7 +3887,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (v && bird.down) {
         const key = Math.round(Math.log(cam.pxRad) * 6) + '|' + Math.round(x) + '|' + Math.round(y);
         if (v.offKey !== key) {
-          const A = S.trip.rounds[S.trip.i].c || null, up = above();
+          const A = v.R.c || null, up = above();
           const on = (yy) => { let n = 0; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const ll = unproject(x - box.half + 6 + (2 * box.half - 12) * i / 4, yy - box.rise + (box.rise + box.drop) * j / 2), r = ll && regionAt(ll[0], ll[1]); if (r && r.c === A) n++; } return n; };
           const under = A ? on(y) : 0;
           v.offKey = key; v.off = under > 3 && on(up) < under;
@@ -4034,8 +4034,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       if (hold) {
         if (until ? !until() : !bird.down || S.mode !== 'fly') { if (f.lift === undefined) f.lift = until ? f.t : Math.max(f.t, 1.2); }
         alpha = f.lift === undefined ? 1 : clamp(1 - (f.t - f.lift) / 0.35, 0, 1);
-        if (f.lift !== undefined && f.t > f.lift + 0.35) { f.secs = 0; return; }
+        if (f.lift !== undefined && f.t > f.lift + 0.35) { f.secs = f.standA = 0; return; }
       }
+      f.standA = alpha;          // by the landing alone: what the landing showed beside the name goes with it (stands)
       let homeA = 1;
       if (dy === UNDER && hold && !until && S.game === 'study' && S.mode === 'fly') homeA = homeK(f, c, str, cls, sub);          // the view away showing a location
       if (f.seek) f.seek();          // an area's name in a view that moves (areaPin)
@@ -4090,8 +4091,9 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       // A name by the bird keeps its spot while it fades at take-off. (Until 2026-11-19 a name that stood over the bird, for the
       // capital's symbol under the bird or for the bar, was worked out anew with the bird in the air, and for the third of a
       // second of its fade it stood under the bird's place: Chile's at the country's south end. Found by Claude, reading the
-      // frames of a take-off.)
-      const kept = dy === UNDER && hold && (f.lift !== undefined || f.turn) && f.keep;
+      // frames of a take-off.) And from the call of the next location on (the view goes back to the bird then, and tripShow ends the rest the spot was worked out for):
+      // until 2026-12-23 Argentina's flag and name, over the bird for that rest, went 216 px down under it in the frame the question came.
+      const asked = !!S.trip && S.mode === 'fly' && (!S.trip.wait || S.trip.count > 0), kept = dy === UNDER && hold && (f.lift !== undefined || f.turn || asked) && f.keep;
       if (kept) { x = s[0] + f.keep[0]; want = s[1] + f.keep[1]; }
       // never out over space, and never without what it names: under the bird it goes when the bird does
       const dot = 10 * view.mk;
@@ -4360,18 +4362,27 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       ctx.save(); ctx.globalAlpha = f.shownA; ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke(f.line); ctx.restore();
     }
   }
+  // WHAT A LANDING SHOWED GOES WITH ITS NAME (the player, 2026-12-23, of a mountain range in Day Trip: "when it showed the new country, the mountain range
+  // just like disappeared. Or at least the outline of it did. I feel like that shouldn't happen. It should maybe like fade out when I fly up or something"): the
+  // light of a river, a lake, an island, a desert, a range, and the line, the mark and the circle of a capital, a city, a mountain stand while the bird sits there,
+  // through the count and the next question, and fade with the landing's name once the bird takes off (label, GROUND), as a country's bold border always did. Until
+  // then they belonged to the round and went in one frame when the next was called. v.by: that name (label's own record). 1: all of it, 0: gone.
+  const stands = (v) => (!v.by ? 1 : !fx.includes(v.by) ? 0 : v.by.standA === undefined ? 1 : v.by.standA);
+  // The dashed line from the bird to an answer missed, and the circle that counted, go in the same 0.35 sec as soon as the next location is called (Claude's): beside a new question a
+  // line that leaves the bird would read as the way to it, as Study's is. The answer's mark stands on with its name.
+  const lineStands = (v) => stands(v) * (v.asked === undefined ? 1 : clamp(1 - (S.t - v.asked) / 0.35, 0, 1));
   // A RIVER ASKED, ITS ANSWER LIT (E3; the second rivers trial's form, which the player flew, until their button on the trial page: OPUS-LOCATIONS.md
-  // section 9, CHOICE 2): the whole river in the answer's paper-white over an ink edge, for as long as the round's answer shows, under every name, mark and
+  // section 9, CHOICE 2): the whole river in the answer's paper-white over an ink edge, for as long as the landing's name stands (stands), under every name, mark and
   // the bird, going with the look-around as a country's light does. Thinner with the map (the player's pick of 2026-12-03 for the river's line), never under
   // LIT_LEAST of its width on the ground. Traced as a country's bold border is (drawOutlines): a point nearer than 1 px to the last is left out, and only
   // when the view has moved.
   const LIT_W = 5, LIT_EDGE = 3, LIT_LEAST = 0.45, LIT_HALF = (LIT_W + LIT_EDGE) / 2, LIT_PALE = 0.45;          // LIT_PALE: how much paper lies over a pale inside (the trial page's, as flown)
   // On a results globe (Flight stats, the day's card) the river of the row picked is lit the same way, while that row is picked (the third check, row 2).
   function drawLit() {
-    const sl = S.game === 'study' && S.mode === 'fly' && S.studyLit ? (S.studyLit.keep() ? S.studyLit : (S.studyLit = null)) : null;          // Study: a river delivered, or shown the way
+    const sl = S.game === 'study' && S.mode === 'fly' && S.studyLit ? S.studyLit : null;          // Study: a river delivered, or shown the way
     const T = S.trip, over = !sl && S.mode === 'over' && !!T && !!S.legs && S.focus !== null && S.focus >= 0;
-    const v = sl || (over ? S.overLit || (S.overLit = {}) : T && T.reveal), R = sl ? sl.R : over ? T.rounds[S.focus] : v && v.line ? T.rounds[T.i] : null;
-    if (!R || !R.line || (!sl && !over && (S.mode !== 'fly' || !T.wait)) || veil <= 0) return;
+    const v = sl || (over ? S.overLit || (S.overLit = {}) : T && T.reveal), R = sl ? sl.R : over ? T.rounds[S.focus] : v && v.line ? v.R : null, by = over || !v ? 1 : stands(v);
+    if (!R || !R.line || (!sl && !over && S.mode !== 'fly') || veil <= 0 || by <= 0) return;
     const key = [over ? S.focus : -1, cam.n[0], cam.n[1], cam.n[2], cam.H, cam.cx, cam.cy, view.w, view.h].join();
     if (v.litKey !== key) {
       v.litKey = key; v.lit = new Path2D();
@@ -4387,7 +4398,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       }
     }
     const z = Math.max(LIT_LEAST, Math.min(1, view.H0 / cam.H));
-    ctx.save(); ctx.globalAlpha = veil * (over ? 1 - S.blend : 1); ctx.lineJoin = ctx.lineCap = 'round';          // on a results globe it comes and goes with the names
+    ctx.save(); ctx.globalAlpha = veil * (over ? 1 - S.blend : by); ctx.lineJoin = ctx.lineCap = 'round';          // on a results globe it comes and goes with the names
     // An area's light by its category (KIND's column "lit", the player's rule of 2026-12-08): a lake's inside pale under the river's white line; a desert's
     // and a mountain range's inside pale within a dotted ink line; an island in a country's bold border; a river the white line alone.
     const form = (hasInside(R.line) && KIND[R.kind] && KIND[R.kind].lit) || 'line';
@@ -4603,8 +4614,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     if (t.label) t.label.secs = 0;
     if (t.it.rec && !isPoint(t.it)) {          // a river (a lake, an island ...): lit, and its name by the point shown, until its postcard is delivered (also for a flight carried on)
       t.foot = t.foot || lineFoot(c.lines, 100, bird.lon, bird.lat);
-      S.studyLit = { R: t.it.R, keep: () => S.tickets.includes(t) };
       t.label = riverPin(label(null, t.it.R.say, t.foot, mapCls(t.it.R), 0, null, OVER, here), t.it.R, t.foot, false, null);
+      S.studyLit = { R: t.it.R, by: t.label };          // lit for as long as that name stands (stands)
       return;
     }
     if (t.it.rec) t.label = label(homeFlag(t.it.R), pointName(t.it), p, mapCls(t.it.R), 0, homeSub(t.it.R), OVER, here);          // a mountain: its country under its name, as a city (its flag only for one)
@@ -4812,7 +4823,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // The correct location, where one is shown: a round's answer; in Study the postcard's, once the way is shown.
   function lookAnswer() {
     const T = S.trip;
-    if (S.game === 'trip' && T && T.reveal && T.rounds[T.i]) { const R = T.rounds[T.i], v = T.reveal; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.pin ? v.pin.half : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
+    if (S.game === 'trip' && T && T.reveal) { const v = T.reveal, R = v.R; return { name: v.line ? R.say : R.name, p: v.to, area: v.area, c: R.c || null, mark: v.line ? LIT_HALF : v.pin ? v.pin.half : v.cap ? 11.5 : 8.5, sea: !!v.line }; }          // a river (E3): by its nearest point, in water's lettering as on the map
     const t = S.game === 'study' && S.tickets[0];
     if (t && t.shown && t.it.rec && !isPoint(t.it)) return { name: t.it.R.say, p: t.foot, area: false, c: null, mark: LIT_HALF, sea: true };          // a river (a lake, an island ...): as a river asked (E3), as a Day Trip's line round reads it
     if (t && t.shown && t.it.rec) return { name: pointName(t.it), p: pointOf(t.it), area: false, c: null, mark: KIND[t.it.R.kind].pin ? KIND[t.it.R.kind].pin.half : 11.5, sea: false };          // a mountain: as a Day Trip's (no country of its own; its mark's reach)
@@ -7112,7 +7123,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   const LETGO_SECS = 3;                   // seconds the third line stands before the line about landing may follow it
   function lesson(step) {
     const T = S.trip;
-    Object.assign(T, { wait: true, ready: false, count: 0, reveal: null, lesson: step, nav: 0, least: S.t + 1.2, said: S.t });
+    Object.assign(T, { wait: true, ready: false, count: 0, reveal: T.reveal || null, lesson: step, nav: 0, least: S.t + 1.2, said: S.t });
     if (step === 'space' || step === 'rule') { S.cap = S.energy = LESSON_TANK; T.cheap = 0; }          // a full ring to learn with, and again once down
     $('trip-clock').hidden = true;
     ticketsEl.replaceChildren();
@@ -7273,7 +7284,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const T = S.trip;
     if (T.endless && !T.rounds[i]) T.rounds[i] = endlessRound(i);
     if (T.tutor && !T.rounds[i]) T.rounds[i] = tutorRound(i);
-    Object.assign(T, { wait: true, ready: false, count: S.t + COUNT, next: i, reveal: null, lesson: null });
+    Object.assign(T, { wait: true, ready: false, count: S.t + COUNT, next: i, reveal: T.reveal || null, lesson: null });          // reveal: what the last landing showed stands on until the bird takes off (stands)
+    if (T.reveal) T.reveal.asked = S.t;          // the line to this answer and its circle go now (lineStands)
     if (S.capFit) S.capFit.done = true;          // the view goes back to the bird (placeCamera); the landing's names keep their size meanwhile (flagUp)
     if (!T.endless) { S.cap = S.energy = 1; T.cheap = 0; }          // a Day Trip's ring is full again for the round to come
     $('trip-clock').hidden = false; $('trip-secs').textContent = '0.0 sec'; $('trip-bar').style.width = '0%';
@@ -7502,7 +7514,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const scored = landingScore(T, R, lon, lat, took, used), { right, d, tier, closeness, speed, energy, pts } = scored;
     T.score += pts;
     T.results.push({ kind: R.kind, name: R.name, ...askedOf(R), pop: R.city ? R.city.pop : 0, right, tier, d: Math.round(d * 10) / 10, closeness, speed, energy, used: Math.round(used * 100) / 100, secs: Math.round(took * 10) / 10, pts, p: R.p });
-    Object.assign(T, { wait: true, ready: false, reveal: { from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, ...answerMark(R) } });
+    Object.assign(T, { wait: true, ready: false, reveal: { R, from: p, to: lineRound ? (inPlace(R.line, lon, lat) ? p : lineFoot(R.line.lines, 100, lon, lat)) : R.p, km: countryRound || lineRound ? 0 : ringKm(R), right, area: countryRound, line: lineRound, ...answerMark(R) } });
     T.results[T.results.length - 1].at = here.name || 'Open ocean';
     Object.assign(T.results[T.results.length - 1], { path: (T.trk || []).concat([[lon, lat, 0]]), from: T.from.slice(), goal: T.goal.slice(), land: [lon, lat] }); T.trk = null;
     // Ranked: a correct landing gives back what the flight cost, up to the cheapest flight and 1 more (ENERGY_BACK: the
@@ -7604,6 +7616,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     const named = lineRound ? label(null, R.say, at, mapCls(R), GROUND, note, how) : label(R.c || homeFlag(R), said, at, R.spot ? mapCls(R) : 'name', GROUND, sub || homeSub(R), how);          // a point's record (a peak): its country as a city's (homeFlag, homeSub)
     named.row = row;
     if (how.on) fx.splice(first, 0, fx.pop());
+    T.reveal.by = named;          // the light, the line, the mark and the circle go with this name (stands)
     if (countryRound) outlined(named, R.c); else if (lineRound) riverPin(named, R, at, right, note); else pinSide(named, R.c || homeFlag(R), said, R.p, R.spot ? mapCls(R) : 'name', sub || homeSub(R), pinHalf);          // a country asked: its border (a capital's name names the city); a capital or a city: its name where it has room by its pin
     T.after = S.t + Math.max(1.2, (!countryRound && !lineRound ? away : caps.secs === null ? lookAt(R.p) : caps.secs) + 0.3);          // a country asked: the view rests (tripCaps), or goes to the answer and comes back
   }
@@ -7624,10 +7637,13 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
   // and named. Out of sight, nothing points to it: the round is over (the player, 2026-11-12, of the edge arrow that
   // stood here: "im not going to that anymore. i already got it wrong").
   function drawReveal() {
-    const v = S.trip.reveal, col = PAPER;
-    if (v.area || v.line) return;          // a river (E3): as a country, no line to one spot of it and no circle; it is lit (drawLit)
-    if (v.km) reach(v.to, v.km, 1, col);
+    const v = S.trip.reveal, col = PAPER, by = stands(v);
+    if (v.area || v.line || by <= 0) return;          // a river (E3): as a country, no line to one spot of it and no circle; it is lit (drawLit)
+    const way = lineStands(v);
+    if (v.km && way > 0) reach(v.to, v.km, way, col);
+    ctx.globalAlpha = way;
     arc(v.from, v.to, PAPER, 4 * view.mk); arc(v.from, v.to, INK, 2 * view.mk, [6 * view.mk, 6 * view.mk]);
+    ctx.globalAlpha = 1;
     const s = project(v.to);
     // A capital wears the capital's symbol at its spot, as in Study and Free flight; a city, the city's mark (cityAt: a
     // ring with a dot, as on its clue; until 2026-12-02 a plain ring, from the first build); a city that is
@@ -7635,7 +7651,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // a capital had the plain dot too: the first build of Day Trip, never looked at again. The player: "we have the
     // capital symbol there when it's listed on the second line underneath the country, so wanted to be consistent",
     // and of a picture of it: "definitely the symbol on the map".)
-    if (s) { ctx.globalAlpha = rimDot(s, (v.pin ? v.pin.half : v.cap ? 10 : 7) * view.mk); markAt(v, s, 7); ctx.globalAlpha = 1; }          // a point's record (a peak): the mark of its clue (KIND's pin)
+    if (s) { ctx.globalAlpha = by * rimDot(s, (v.pin ? v.pin.half : v.cap ? 10 : 7) * view.mk); markAt(v, s, 7); ctx.globalAlpha = 1; }          // a point's record (a peak): the mark of its clue (KIND's pin)
   }
   // Ranked's draw (the player's pick of 2026-11-15, from a picture of three games in a row, after a friend "got china in
   // all of them", "the same capital 2x" and "brazil asked in 3 different ways": "we should change it in a creative way").
@@ -8131,8 +8147,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
       S.drops.push({ p, t: S.t });
       const fact = showLandFact(c), f = fitFor({ pts: linePts(c) }, fact);
       if (f) restAt(f); else S.capFit = null;
-      S.studyLit = { R: it.R, keep: () => bird.down };
-      riverPin(label(null, it.R.say, p, mapCls(it.R), GROUND, note, OVER), it.R, p, true, note);
+      S.studyLit = { R: it.R, by: riverPin(label(null, it.R.say, p, mapCls(it.R), GROUND, note, OVER), it.R, p, true, note) };          // lit for as long as that name stands (stands)
       ring(p, 4, 22, INK, 2.5, 0.45);
     } else if (c.water) {
       S.drops.push({ p, t: S.t });
@@ -10167,6 +10182,8 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
     ctx.setTransform(d, 0, 0, d, 0, 0);
+    if (S.trip && S.trip.reveal && !stands(S.trip.reveal)) S.trip.reveal = null;
+    if (S.studyLit && !stands(S.studyLit)) S.studyLit = null;
     drawZones();
     veiled(true); drawOutlines(); drawLit(); veiled(false); tqOutline();          // under every mark: a capital's symbol on the coast or the border stays whole (the player, of Panama City's in the first picture: "uhhh capital cut off?")
     drawDots();
@@ -10203,7 +10220,7 @@ body.tq-day #corner { visibility: hidden; }          /* the corner's two buttons
     // capital's symbol is 11.4 across each way from its middle, a city's dot 8.5, times the scale of the marks)
     if (S.trip && S.trip.reveal && !S.trip.reveal.area && !S.trip.reveal.line && S.mode === 'fly') {          // a country or a river asked: no line and no mark (E3)
       const v = S.trip.reveal, m = (v.cap ? 11.5 : 8.5) * view.mk;
-      for (let i = 0; i < 24; i++) { const s = project(slerp(v.from, v.to, i / 24)); if (s) placed.push({ x: s[0], y: s[1], half: 8, up: 6, down: 6 }); }
+      if (lineStands(v) > 0) for (let i = 0; i < 24; i++) { const s = project(slerp(v.from, v.to, i / 24)); if (s) placed.push({ x: s[0], y: s[1], half: 8, up: 6, down: 6 }); }
       const s = project(v.to); if (s) placed.push({ x: s[0], y: s[1], half: m, up: m, down: m });
     }
     // Study's landing in a country shows its capital (markCapital): every name keeps off that symbol as names keep off
