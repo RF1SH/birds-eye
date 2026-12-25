@@ -25,6 +25,9 @@ Material from others is not covered by this notice. It stays under its own terms
   data.worldbank.org/indicator/SP.POP.TOTL
 - Capitals' populations: The World Factbook, final edition, "Major urban areas - population". Public domain.
   From the public copy github.com/factbook/factbook.json
+  27 capitals: Eurostat, metropolitan regions, 1 January 2023 (CC BY 4.0, ec.europa.eu/eurostat); United Nations, World
+  Urbanization Prospects: The 2025 Revision (CC BY 3.0 IGO); or the country's own count. Each one's source and year:
+  tools/build_capital_pop.py. The numbers were rounded.
 - How hard each country and capital is to find: derived from the slepemapy.cz Adaptive Geography Practice data
   sets (Papoušek, Pelánek and Stanislav, Masaryk University), which are made available under the Open Database
   License (ODbL) 1.0. The derived file data/slepemapy.json is offered under the same license.
