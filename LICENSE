@@ -1,0 +1,57 @@
+Bird's Eye
+Copyright (c) 2026 RF1SH. All rights reserved.
+
+The game (its code, design, text and original artwork) is proprietary. No permission is given to copy, modify,
+redistribute, sell or build on it, in whole or in part, without the written permission of the copyright holder.
+You may play the game at its official address for your own enjoyment.
+
+The public repository (github.com/RF1SH/birds-eye) holds only the files of the website, and is public only so that
+the website can be served from it. Reading those files, or copying that repository on GitHub in the ways GitHub's
+terms of service allow, gives no right to use them anywhere else.
+
+Material from others is not covered by this notice. It stays under its own terms:
+
+- Map outlines: Natural Earth, 1:50m and 1:10m (public domain). naturalearthdata.com
+- Outlines of some mountain ranges: GMBA Mountain Inventory v2.0, standard version (Global Mountain Biodiversity
+  Assessment). Licensed under CC BY 4.0. data.earthenv.org
+- Outlines of some deserts, and where their sand begins and ends in Explore: RESOLVE Ecoregions 2017 (CC BY 4.0), changed.
+  ecoregions.appspot.com
+- The Painted Desert's outline: drawn by the game from the United States Environmental Protection Agency's Level IV
+  Ecoregions of Arizona (a work of the United States government) and the points its English Wikipedia article names.
+- The shaded pages of Explore (docs/atlas/, made as tools/build_atlas/README.md says), changed:
+  - Heights: the terrain tiles on AWS Open Data (Tilezen, "terrarium"), put together from many sources, each with its own credit:
+    github.com/tilezen/joerd/blob/master/docs/attribution.md
+  - Forest: Global tree percent cover 2022, derived from GLC_FCS30D (T. Hengl, OpenGeoHub). Licensed under CC BY 4.0.
+    zenodo.org/records/14439377
+  - How green the land is: NOAA / NESDIS Center for Satellite Applications and Research, Blended Vegetation Health. star.nesdis.noaa.gov
+  - Dry and cold land: RESOLVE Ecoregions 2017 (CC BY 4.0), and the Koppen-Geiger map for 1991 to 2020 (Beck and others, 2023,
+    Scientific Data 10, 724). Licensed under CC BY 4.0. doi.org/10.1038/s41597-023-02549-6
+  - The tint of the ground: Natural Earth I (public domain).
+  - Glaciers: Randolph Glacier Inventory 6.0 (RGI Consortium, 2017). Licensed under CC BY 4.0. rgidata.org
+  - Finer coasts of 29 countries: GSHHG 2.3.7 (P. Wessel and W. H. F. Smith), under the GNU Lesser General Public License.
+    soest.hawaii.edu/pwessel/gshhg
+  - The course of Monaco's racetrack: OpenStreetMap contributors, through Overture Maps, under the Open Database License (ODbL) 1.0.
+    openstreetmap.org/copyright
+- Flags: flagcdn.com, Flagpedia (public domain).
+- City populations and positions: United Nations, Department of Economic and Social Affairs, Population Division,
+  World Urbanization Prospects: The 2025 Revision, File 21. Licensed under CC BY 3.0 IGO.
+  population.un.org/wup
+- Country populations: World Bank, Population, total (SP.POP.TOTL), 2024. Licensed under CC BY 4.0.
+  data.worldbank.org/indicator/SP.POP.TOTL
+- Capitals' populations: The World Factbook, final edition, "Major urban areas - population". Public domain.
+  From the public copy github.com/factbook/factbook.json
+  27 capitals: Eurostat, metropolitan regions, 1 January 2023 (CC BY 4.0, ec.europa.eu/eurostat); United Nations, World
+  Urbanization Prospects: The 2025 Revision (CC BY 3.0 IGO); or the country's own count. Each one's source and year:
+  tools/build_capital_pop.py. The numbers were rounded.
+- How hard each country and capital is to find: derived from the slepemapy.cz Adaptive Geography Practice data
+  sets (Papoušek, Pelánek and Stanislav, Masaryk University), which are made available under the Open Database
+  License (ODbL) 1.0. The derived file data/slepemapy.json is offered under the same license.
+  opendatacommons.org/licenses/odbl/1-0
+- How well known each location is: page-view statistics of English Wikipedia, Wikimedia Foundation.
+- How hard each location is to land (what a round is worth, which five a day asks): worked out from the sources
+  above together with the statistics JetPunk shows on its quiz pages (jetpunk.com), cityquiz.io's mention rate, and
+  MapTap's Atlas (maptap.gg). None of their numbers is in the game or in this repository: data/hard.json holds only
+  numbers derived from all the sources together.
+- Names and positions of the cities of a Day Trip's last round: Natural Earth, populated places 1:10m (public domain).
+- Memory model: FSRS version 5 with its published default weights (the open-spaced-repetition project).
+- Typefaces: Barlow Condensed and B612, loaded from Google Fonts under their own open licenses.

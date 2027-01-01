@@ -1,0 +1,52 @@
+CREDITS OF THE FINER OUTLINES (data/atlas-close.json). Each file as geoBoundaries' own list gives its source and license (gbOpen, ADM0; geoboundaries.org; for the whole: Runfola et al. 2020, PLOS ONE 15(4): e0231866).
+Natural Earth, 1:10m countries: public domain, no credit asked. All windows that are not named below, and the neighbors of KWT, QAT, SWZ, TTO.
+
+AND (windows of AND): geoBoundaries, Wikimedia Commons, 2007. License: Public Domain
+ATG (windows of ATG): geoBoundaries, Wikimedia, 2009. License: Public Domain
+BHR (windows of BHR): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+BRB (windows of BRB): geoBoundaries, Wikimedia, 2005. License: Creative Commons Attribution 2.5 Generic
+BRN (windows of BRN): Wikimedia Commons, 2015. License: Public Domain
+CHE (windows of LIE): Federal Office of Topography swisstopo, 2022. License: swisstopo's terms of use for free geodata (read at swisstopo.admin.ch 2026-12-23: use, change and commercial use allowed; a reference to the source is mandatory: "Federal Office of Topography swisstopo")
+COM (windows of COM): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+CHL, its provinces, ADM2 (window of Easter Island): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0 (its country file is Natural Earth's)
+DEU (windows of LIE LUX): Federal Agency for Cartography and Geodesy, 2021. License: Data license Germany - Attribution - Version 2.0
+DMA (windows of DMA): geoBoundaries, Wikimedia Commons, 2005. License: Creative Commons Attribution 2.5 Generic
+ECU (window of the Galápagos Islands): geoBoundaries, Wikimedia Commons. License: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+ESP (windows of AND): Instituto de Geografico Nacional, 2017. License: Creative Commons Attribution 4.0 International (CC BY 4.0). CC-BY 4.0
+FRA departements, ADM2, thinned by geoBoundaries (windows of LUX MCO): Institut national de l'information géographique et forestière (IGN-F), 2022. License: Etalab Open License 2.0
+FSM (windows of FSM): OCHA ROP, Federated States of Micronesia Division of Statistics, 2010 Census of Population and Housing and Secretariat of the Pacific Community, Statistics for Development Division, 2019. License: Creative Commons Attribution 3.0 Intergovernmental Organisations (CC BY 3.0 IGO)
+GRD (windows of GRD VCT): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+IDN (windows of BRN SGP): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+JAM (windows of JAM): geoBoundaries, Wikimedia Commons, 2014. License: Public Domain
+KIR (window of Banaba): OpenStreetMap, Wambacher. License: Open Data Commons Open Database License 1.0
+KNA (windows of ATG KNA): geoBoundaries, Wikimedia Commons, 2006. License: Creative Commons Attribution 2.5 Generic
+KWT (windows of KWT): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+LCA (windows of LCA): geoBoundaries, Wikimedia Commons, 2005. License: Public Domain
+LIE (windows of LIE): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+LUX (windows of LUX): INSPIRE Geoportal, 2017. License: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+MCO (windows of MCO): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+MLT (windows of MLT): geoBoundaries, Wikimedia Commons, 2010. License: Public Domain
+MSR (windows of ATG): raster2polygon from Sentinel-2 10m Land Cover where Image Year = 2021 / exclude gridcode = 1 (water) / dissolve / processed by IMB, 2021. License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+MUS (windows of MUS): OpenStreetMap, Wambachers, 2017. License: Open Data Commons Open Database License 1.0
+MYS (windows of BRN SGP): Open Street Map, 2017. License: Open Data Commons Open Database License 1.0
+NRU (windows of NRU): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+PRT (windows of PRT): Wikimedia Commons, 2016. License: Open Data Commons Open Database License 1.0
+QAT (windows of BHR QAT): Open Street Map, Wambacher (https://wambachers-osm.website/boundaries/), 2017. License: Open Data Commons Open Database License 1.0
+SAU (windows of BHR): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+SGP (windows of SGP): Urban Redevelopment Authority, derived from ADM 3, 2016. License: Open Data Commons Open Database License 1.0. Link to license terms of use: https://data.gov.sg/open-data-licence
+SMR (windows of SMR): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+STP (windows of STP): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+SWZ (windows of SWZ): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+SYC (windows of SYC): Simple Maps, 2022. License: Creative Commons Attribution 4.0 (CC BY 4.0)
+TON (window of Niuafoʻou): OpenStreetMap, Wambacher. License: Open Data Commons Open Database License 1.0
+TTO (windows of TTO): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+VAT (windows of VAT): geoBoundaries, Wikimedia Commons, 2017. License: Public Domain
+VCT (windows of GRD VCT): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+WSM (windows of WSM): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+YEM (windows of YEM): OpenStreetMap, Wambacher, 2017. License: Open Data Commons Open Database License 1.0
+
+SENTENCE FOR THE README (section Copyright and sources):
+finer outlines for the pages of small countries from geoBoundaries (geoboundaries.org), partly © OpenStreetMap contributors: the data file made from them, `data/atlas-close.json`, is offered under the Open Database License 1.0; also from Natural Earth (public domain), INSPIRE Luxembourg (CC0), IGN France (Etalab 2.0), IGN Spain (CC BY 4.0), Federal Office of Topography swisstopo, BKG Germany (dl-de/by-2-0), the Urban Redevelopment Authority of Singapore, Simple Maps (CC BY 4.0), OCHA (CC BY 3.0 IGO), Sentinel-2 land cover (CC BY 4.0), and Wikimedia Commons (public domain, CC0 and CC BY 2.5);
+
+Under the Open Database License: BHR CHL COM GRD IDN KIR KWT LIE MCO MUS MYS NRU PRT QAT SAU SGP SMR STP SWZ TON TTO VCT WSM YEM
+tools/publish.sh must then copy data/atlas-close.json to the public repository, as it does with data/slepemapy.json.
